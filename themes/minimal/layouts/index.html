@@ -1,0 +1,23 @@
+{{define "main"}}
+<section class="intro">
+  <h1 class="intro-title">{{ .Site.Title }}</h1>
+  {{ with .Site.Subtitle }}<p class="intro-sub">{{ . }}</p>{{ end }}
+  {{ with .Site.Description }}<p class="intro-desc">{{ . }}</p>{{ end }}
+  <p class="intro-meta">
+    {{ .Site.Stats.Posts }} 篇 · {{ .Site.Stats.Words }} 字
+    {{ if .Site.Menus }}{{ range $i, $m := .Site.Menus }}<span class="sep">/</span><a href="{{ relURL $m.URL }}">{{ $m.Name }}</a>{{ end }}{{ end }}
+    <span class="sep">/</span><a href="{{ relURL "archives/" }}">归档</a>
+  </p>
+</section>
+
+{{ if .Posts }}
+<ul class="rows">
+  {{ range .Posts }}{{ partial "post-row" (dict "post" .) }}{{ end }}
+</ul>
+{{ else }}
+<p class="empty">还没有文章。在 <code>content/posts</code> 下新建一个 Markdown 文件即可。</p>
+{{ end }}
+
+{{ with .Paginator }}{{ partial "pagination" (dict "p" .) }}{{ end }}
+{{end}}
+{{template "base" .}}

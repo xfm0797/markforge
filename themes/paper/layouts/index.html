@@ -1,0 +1,30 @@
+{{define "main"}}
+<section class="hero">
+  <h1 class="hero-title">{{ .Site.Title }}</h1>
+  {{ with .Site.Subtitle }}<p class="hero-sub">{{ . }}</p>{{ end }}
+  {{ with .Site.Description }}<p class="hero-desc">{{ . }}</p>{{ end }}
+  <div class="hero-meta">
+    <span>{{ .Site.Stats.Posts }} 篇文章</span>
+    <span class="dot">·</span>
+    <span>{{ .Site.Stats.Words }} 字</span>
+    <span class="dot">·</span>
+    <a href="{{ relURL "archives/" }}">归档</a>
+  </div>
+</section>
+
+<section class="post-list">
+  {{ if .Posts }}
+    {{ range .Posts }}
+      {{ partial "post-card" (dict "post" .) }}
+    {{ end }}
+  {{ else }}
+    <div class="empty-state">
+      <p class="empty-title">还没有文章</p>
+      <p class="muted">在 content/posts 下新建一个 .md 文件，保存后即可看到内容。</p>
+    </div>
+  {{ end }}
+</section>
+
+{{ with .Paginator }}{{ partial "pagination" (dict "p" .) }}{{ end }}
+{{end}}
+{{template "base" .}}

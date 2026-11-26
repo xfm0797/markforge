@@ -1,0 +1,44 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="{{ .Site.Language }}" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} · {{ .Site.Title }}{{ end }}</title>
+  <meta name="description" content="{{ if .Description }}{{ .Description }}{{ else }}{{ .Site.Description }}{{ end }}">
+  {{ with .Site.Author }}<meta name="author" content="{{ . }}">{{ end }}
+  {{ with .Site.Keywords }}<meta name="keywords" content="{{ delimit . ", " }}">{{ end }}
+  <link rel="canonical" href="{{ absURL .Permalink }}">
+  <meta property="og:type" content="{{ if .IsPost }}article{{ else }}website{{ end }}">
+  <meta property="og:title" content="{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }}{{ end }}">
+  <meta property="og:description" content="{{ .Site.Description }}">
+  {{ with .OGImage }}<meta property="og:image" content="{{ absURL . }}">{{ end }}
+  <link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }}" href="{{ relURL "rss.xml" }}">
+  {{ with .Site.Favicon }}<link rel="icon" href="{{ relURL . }}">{{ end }}
+  <link rel="stylesheet" href="{{ asset "css/style.css" }}">
+  {{/* 用户配置必须排在样式表之后：CSS 同优先级时后出现的声明生效，
+       放在 link 之前会让主题色、内容宽度永远停在默认值。 */}}
+  <style>
+    :root {
+      --accent: {{ themeParam "accent" "#2563eb" }};
+      --content-width: {{ themeParam "width" "860px" }};
+    }
+  </style>
+  {{ if .Site.Params.math }}
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+    onload="renderMathInElement(document.body,{delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+  {{ end }}
+</head>
+<body>
+  {{ partial "header" . }}
+  <main class="site-main">
+    {{ if and .Site.DraftMode (not .Is404) }}
+      <div class="draft-banner">草稿预览模式 · 该构建仅存在于本地，不会包含在部署产物中</div>
+    {{ end }}
+    {{ template "main" . }}
+  </main>
+  {{ partial "footer" . }}
+  <script src="{{ asset "js/main.js" }}" defer></script>
+</body>
+</html>{{end}}

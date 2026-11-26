@@ -1,0 +1,11 @@
+<footer class="site-footer">
+  <div class="footer-inner">
+    <p class="footer-line">
+      © {{ dateFormat "year" .Site.BuildTime }} {{ .Site.Title }}{{ $ft := themeParam "footerText" "" }}{{ if $ft }} · {{ $ft }}{{ else if .Site.Subtitle }} · {{ .Site.Subtitle }}{{ end }}
+    </p>
+    <p class="footer-line muted">
+      由 <a href="https://github.com/markforge" rel="noopener">MarkForge</a> 生成{{ with theme }} · 主题 {{ .Name }} v{{ .Version }}{{ end }} ·
+      <a href="{{ relURL "rss.xml" }}">RSS</a>
+    </p>
+  </div>
+</footer>

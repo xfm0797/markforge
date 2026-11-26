@@ -1,0 +1,37 @@
+{{define "base"}}<!DOCTYPE html>
+<html lang="{{ .Site.Language }}" data-font="{{ themeString "font" "serif" }}" data-dates="{{ themeBool "showDates" true }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} · {{ .Site.Title }}{{ end }}</title>
+  <meta name="description" content="{{ if .Description }}{{ .Description }}{{ else }}{{ .Site.Description }}{{ end }}">
+  {{ with .Site.Author }}<meta name="author" content="{{ . }}">{{ end }}
+  {{ with .Site.Keywords }}<meta name="keywords" content="{{ delimit . ", " }}">{{ end }}
+  <link rel="canonical" href="{{ absURL .Permalink }}">
+  <meta property="og:type" content="{{ if .IsPost }}article{{ else }}website{{ end }}">
+  <meta property="og:title" content="{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }}{{ end }}">
+  <meta property="og:description" content="{{ .Site.Description }}">
+  {{ with .OGImage }}<meta property="og:image" content="{{ absURL . }}">{{ end }}
+  <link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }}" href="{{ relURL "rss.xml" }}">
+  {{ with .Site.Favicon }}<link rel="icon" href="{{ relURL . }}">{{ end }}
+  <link rel="stylesheet" href="{{ asset "css/minimal.css" }}">
+  {{/* 自定义变量必须排在样式表之后：同优先级下后出现的声明才生效 */}}
+  <style>:root{--accent: {{ themeParam "accent" "#b4452c" }}}</style>
+  {{ if .Site.Params.math }}
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"
+    onload="renderMathInElement(document.body,{delimiters:[{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false}],throwOnError:false})"></script>
+  {{ end }}
+</head>
+<body>
+  {{ partial "header" . }}
+  <main class="wrap">
+    {{ if and .Site.DraftMode (not .Is404) }}
+      <p class="draft-banner">草稿预览 · 该构建仅存在于本地，不会进入部署产物</p>
+    {{ end }}
+    {{ template "main" . }}
+  </main>
+  {{ partial "footer" . }}
+</body>
+</html>{{end}}

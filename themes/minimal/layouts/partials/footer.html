@@ -1,0 +1,4 @@
+<footer class="foot">
+  <p>© {{ dateFormat "year" .Site.BuildTime }} {{ .Site.Title }}{{ with themeParam "footerText" "" }} · {{ . }}{{ end }}</p>
+  <p class="quiet">由 MarkForge 生成 · <a href="{{ relURL "rss.xml" }}">RSS</a></p>
+</footer>

@@ -1,0 +1,21 @@
+# 构建产物
+/markforge
+/markforge.exe
+/dist/
+web/node_modules/
+*.test
+
+# 站点产物
+examples/blog/dist/
+examples/blog/.markforge/
+.markforge/
+dist/
+
+# 运行时
+*.log
+.DS_Store
+build.test
+
+# 本地工具与临时文件
+.trae/
+.screenshots/

@@ -1,0 +1,99 @@
+# MarkForge 站点配置 —— 由图形界面或手工编辑，二者双向同步。
+site:
+  title: 纸上集
+  subtitle: 一个用 MarkForge 搭建的示例博客
+  description: 记录工程实践、写作与阅读。MarkForge 把 Markdown 变成可部署的静态站点。
+  baseURL: http://localhost:4000
+  language: zh-CN
+  author: 林一
+  email: hi@example.com
+  keywords:
+    - 静态站点
+    - Go
+    - Markdown
+  timezone: Asia/Shanghai
+  logo: /uploads/logo.svg
+  favicon: /uploads/logo.svg
+  footer: 保持好奇，持续写作。
+
+build:
+  contentDir: content
+  staticDir: static
+  outputDir: dist
+  permalink: /:year/:month/:slug/
+  paginate: 6
+  drafts: false
+  future: true
+  highlight: true
+  highlightStyle: github
+  cleanOutput: true
+  incremental: true
+
+server:
+  host: 127.0.0.1
+  port: 4000
+  liveReload: true
+  openBrowser: true
+  draftMode: false
+
+theme:
+  name: paper
+  params:
+    accent: "#2563eb"
+    width: 860px
+    showToc: true
+    showReadingTime: true
+    footerText: ""
+
+plugins:
+  - name: toc
+    enabled: true
+    options:
+      minLevel: 2
+      maxLevel: 4
+  - name: reading-time
+    enabled: true
+    options:
+      wordsPerMinute: 300
+  - name: sitemap
+    enabled: true
+  - name: rss
+    enabled: true
+    options:
+      limit: 20
+  - name: external-links
+    enabled: true
+  - name: shortcodes
+    enabled: true
+
+deploy:
+  target: github
+  github:
+    owner: your-name
+    repo: paper-blog
+    branch: gh-pages
+    domain: ""
+    commitMessage: "chore: deploy {date}"
+  cloudflare:
+    accountId: ""
+    projectName: paper-blog
+    branch: main
+  netlify:
+    siteId: ""
+  vercel:
+    project: paper-blog
+
+menus:
+  - name: 首页
+    url: /
+    weight: 1
+  - name: 归档
+    url: /archives/
+    weight: 2
+  - name: 关于
+    url: /about/
+    weight: 3
+
+params:
+  math: true
+  copyButton: true

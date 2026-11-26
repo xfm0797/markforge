@@ -1,0 +1,31 @@
+{{define "main"}}
+<article class="article">
+  <header>
+    <h1 class="article-title">{{ .Post.Title }}</h1>
+    <p class="article-meta">
+      <time datetime="{{ isoDate .Post.DateParsed }}">{{ dateFormat "date" .Post.DateParsed }}</time>
+      <span class="sep">/</span>{{ .Post.ReadMinutes }} 分钟 · {{ .Post.WordCount }} 字
+      {{ if and .Post.Draft .Site.DraftMode }}<span class="badge">草稿</span>{{ end }}
+      {{ with .Post.Categories }}<span class="sep">/</span>{{ range . }}<a href="{{ relURL (printf "/categories/%s/" (slug .)) }}">{{ . }}</a>{{ end }}{{ end }}
+    </p>
+    {{ with .Post.Description }}<p class="article-desc">{{ . }}</p>{{ end }}
+  </header>
+
+  {{ with .Post.Cover }}<img class="article-cover" src="{{ relURL . }}" alt="{{ $.Post.Title }}">{{ end }}
+
+  <div class="content">
+    {{ .Content }}
+  </div>
+
+  <footer class="article-foot">
+    {{ with .Post.Tags }}
+    <p class="tags">{{ range . }}<a href="{{ relURL (printf "/tags/%s/" (lower .)) }}">#{{ . }}</a>{{ end }}</p>
+    {{ end }}
+    <nav class="pager">
+      {{ with .Data.Prev }}<a class="pager-item" href="{{ relURL .URL }}">← {{ .Title }}</a>{{ end }}
+      {{ with .Data.Next }}<a class="pager-item pager-next" href="{{ relURL .URL }}">{{ .Title }} →</a>{{ end }}
+    </nav>
+  </footer>
+</article>
+{{end}}
+{{template "base" .}}

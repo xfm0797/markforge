@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="cover">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="55%" stop-color="#4f46e5"/>
+      <stop offset="100%" stop-color="#9333ea"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.25" cy="0.2" r="0.9">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+  <g fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2">
+    <circle cx="980" cy="140" r="180"/>
+    <circle cx="980" cy="140" r="260"/>
+    <circle cx="980" cy="140" r="340"/>
+  </g>
+  <g fill="#ffffff" font-family="Georgia, 'Songti SC', serif">
+    <text x="96" y="300" font-size="76" font-weight="600" opacity="0.96">Write in Markdown.</text>
+    <text x="96" y="392" font-size="76" font-weight="600" opacity="0.96">Ship a website.</text>
+    <text x="100" y="470" font-size="28" opacity="0.72" font-family="ui-sans-serif, system-ui">MarkForge · Go powered static site generator</text>
+  </g>
+</svg>

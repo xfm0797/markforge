@@ -1,0 +1,21 @@
+{{ $p := .post }}
+<article class="post-card{{ if $p.Draft }} is-draft{{ end }}">
+  <div class="post-card-meta">
+    <time datetime="{{ isoDate $p.DateParsed }}">{{ dateFormat "date" $p.DateParsed }}</time>
+    {{ if $p.Draft }}<span class="badge badge-draft">草稿</span>{{ end }}
+    <span class="dot">·</span>
+    <span>{{ $p.ReadMinutes }} 分钟阅读</span>
+    {{ with $p.Categories }}<span class="dot">·</span><span class="post-cat">{{ index . 0 }}</span>{{ end }}
+  </div>
+  <h2 class="post-card-title">
+    <a href="{{ relURL $p.URL }}">{{ $p.Title }}</a>
+  </h2>
+  <p class="post-card-summary">
+    {{ if $p.SummaryHTML }}{{ $p.SummaryHTML }}{{ else }}{{ if $p.Description }}{{ $p.Description }}{{ else }}{{ stripHTML $p.Content | truncate 140 }}{{ end }}{{ end }}
+  </p>
+  {{ with $p.Tags }}
+  <div class="post-card-tags">
+    {{ range . }}<a class="tag" href="{{ relURL (printf "/tags/%s/" (lower .)) }}">#{{ . }}</a>{{ end }}
+  </div>
+  {{ end }}
+</article>

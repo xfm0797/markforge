@@ -1,0 +1,368 @@
+/* ==========================================================================
+   Minimal —— MarkForge 内置主题
+   设计基调：只有文字。没有卡片、没有圆角、没有阴影，也没有一行 JavaScript。
+   深色模式跟随系统（prefers-color-scheme），不提供切换按钮。
+   ========================================================================== */
+
+:root {
+  --accent: #b4452c;
+  --fg: #1b1a17;
+  --fg-2: #57534e;
+  --fg-3: #8b857c;
+  --bg: #fdfcfa;
+  --line: #e6e3dd;
+  --code-bg: #f4f2ee;
+  --max: 640px;
+  --serif: "Iowan Old Style", "Songti SC", "Noto Serif SC", Georgia, "Times New Roman", serif;
+  --sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fg: #e9e6df;
+    --fg-2: #a5a099;
+    --fg-3: #78736c;
+    --bg: #131211;
+    --line: #2a2724;
+    --code-bg: #1c1a18;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 17px;
+  line-height: 1.85;
+  font-family: var(--serif);
+  text-rendering: optimizeLegibility;
+}
+
+[data-font="sans"] body { font-family: var(--sans); }
+
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+img { max-width: 100%; height: auto; }
+
+/* ---------- 页头 ---------- */
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 2.6rem 1.25rem 1rem;
+  flex-wrap: wrap;
+}
+
+.brand {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--fg);
+}
+
+.nav { display: flex; gap: 1.1rem; font-size: .875rem; font-family: var(--sans); }
+.nav a { color: var(--fg-2); }
+.nav a:hover { color: var(--accent); }
+
+.wrap {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 1rem 1.25rem 4rem;
+  min-height: 60vh;
+}
+
+/* ---------- 首页 ---------- */
+.intro { padding: 1.2rem 0 2.4rem; }
+
+.intro-title {
+  margin: 0 0 .5rem;
+  font-size: 1.75rem;
+  line-height: 1.35;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+
+.intro-sub { margin: 0 0 .4rem; color: var(--fg-2); }
+.intro-desc { margin: .4rem 0 0; color: var(--fg-2); font-size: .95rem; }
+
+.intro-meta {
+  margin: 1rem 0 0;
+  font-family: var(--sans);
+  font-size: .8125rem;
+  color: var(--fg-3);
+}
+
+.intro-meta a { color: var(--fg-3); }
+.intro-meta a:hover { color: var(--accent); }
+.sep { margin: 0 .45rem; color: var(--fg-3); opacity: .6; }
+
+.eyebrow {
+  margin: 0 0 .3rem;
+  font-family: var(--sans);
+  font-size: .75rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--fg-3);
+}
+
+/* ---------- 文章列表 ---------- */
+.rows { list-style: none; margin: 0; padding: 0; }
+
+.row { padding: .95rem 0; border-top: 1px solid var(--line); }
+.row:last-child { border-bottom: 1px solid var(--line); }
+
+.row-link {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--fg);
+}
+
+.row-title { font-size: 1.0625rem; }
+
+.row-link:hover .row-title { color: var(--accent); }
+.row-link:hover { text-decoration: none; }
+
+.row-date {
+  flex: none;
+  font-family: var(--sans);
+  font-size: .8125rem;
+  color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 关闭"显示日期"时不渲染日期，而不是留一块空白 */
+[data-dates="false"] .row-date { display: none; }
+
+.row-desc {
+  margin: .35rem 0 0;
+  font-size: .9rem;
+  line-height: 1.7;
+  color: var(--fg-2);
+}
+
+.is-draft .row-title { color: var(--fg-2); }
+
+.badge {
+  display: inline-block;
+  margin-left: .35rem;
+  padding: 0 .4rem;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-family: var(--sans);
+  font-size: .6875rem;
+  line-height: 1.6;
+  color: var(--fg-3);
+  vertical-align: 1px;
+}
+
+.empty { color: var(--fg-3); font-size: .95rem; }
+.empty code { font-family: var(--mono); font-size: .85em; }
+
+/* ---------- 分页 ---------- */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 2rem;
+  font-family: var(--sans);
+  font-size: .875rem;
+  color: var(--fg-2);
+}
+
+.page-info { color: var(--fg-3); font-variant-numeric: tabular-nums; }
+
+/* ---------- 归档 ---------- */
+.year { margin-top: 2rem; }
+
+.year-title {
+  margin: 0 0 .4rem;
+  font-family: var(--sans);
+  font-size: .8125rem;
+  font-weight: 500;
+  letter-spacing: .1em;
+  color: var(--fg-3);
+}
+
+.rows-plain .row { border-top: 0; padding: .45rem 0; }
+.rows-plain .row:last-child { border-bottom: 0; }
+.rows-plain .row-title { font-size: 1rem; }
+
+/* ---------- 文章页 ---------- */
+.article { padding-top: .6rem; }
+
+.article-title {
+  margin: 0 0 .8rem;
+  font-size: 1.75rem;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+
+.article-meta {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: .8125rem;
+  color: var(--fg-3);
+}
+
+.article-meta a { color: var(--fg-2); }
+
+.article-desc {
+  margin: .9rem 0 0;
+  padding-left: .9rem;
+  border-left: 2px solid var(--line);
+  color: var(--fg-2);
+  font-size: .95rem;
+}
+
+.article-cover { margin: 1.8rem 0 0; display: block; }
+
+.article-foot { margin-top: 3rem; }
+
+.tags {
+  margin: 0 0 1.6rem;
+  font-family: var(--sans);
+  font-size: .8125rem;
+}
+
+.tags a { margin-right: .8rem; color: var(--fg-3); }
+.tags a:hover { color: var(--accent); }
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-top: 1.2rem;
+  border-top: 1px solid var(--line);
+  font-size: .9375rem;
+}
+
+.pager-item { color: var(--fg-2); max-width: 48%; }
+.pager-next { margin-left: auto; text-align: right; }
+
+/* ---------- 正文排版 ---------- */
+.content { margin-top: 2rem; }
+
+.content > * + * { margin-top: 1.15em; }
+
+.content h2 {
+  margin-top: 2.6em;
+  font-size: 1.3rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+/* 正文里的 h1 视觉上不应压过文章标题（很多作者习惯在正文里再写一个 # 标题） */
+.content h1 {
+  margin-top: 2.6em;
+  font-size: 1.3rem;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.content h3 {
+  margin-top: 2em;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.content h4 { margin-top: 1.8em; font-size: 1rem; font-weight: 600; }
+
+.content p { margin: 0; }
+
+.content ul, .content ol { padding-left: 1.35rem; }
+.content li + li { margin-top: .35em; }
+
+.content blockquote {
+  margin: 1.6em 0;
+  padding: .2em 0 .2em 1.1em;
+  border-left: 2px solid var(--line);
+  color: var(--fg-2);
+}
+
+.content hr {
+  margin: 2.6em 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.content img { margin: 1.8em auto; display: block; }
+
+.content :not(pre) > code {
+  padding: .12em .35em;
+  border-radius: 2px;
+  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: .85em;
+}
+
+.content pre {
+  overflow-x: auto;
+  padding: 1rem 1.1rem;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font-size: .8125rem;
+  line-height: 1.7;
+}
+
+.content pre code { font-family: var(--mono); background: none; padding: 0; }
+
+.content table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--sans);
+  font-size: .875rem;
+}
+
+.content th, .content td {
+  padding: .5rem .6rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.content th { font-weight: 600; color: var(--fg-2); }
+
+/* ---------- 页脚 ---------- */
+.foot {
+  max-width: var(--max);
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3.5rem;
+  border-top: 1px solid var(--line);
+  font-family: var(--sans);
+  font-size: .8125rem;
+  color: var(--fg-3);
+}
+
+.foot p { margin: 0; }
+.foot .quiet { margin-top: .3rem; opacity: .8; }
+
+/* ---------- 草稿提示 ---------- */
+.draft-banner {
+  margin: 0 0 1.6rem;
+  padding: .6rem .8rem;
+  border: 1px dashed var(--line);
+  font-family: var(--sans);
+  font-size: .8125rem;
+  color: var(--fg-2);
+}
+
+@media (max-width: 560px) {
+  body { font-size: 16px; }
+  .intro-title, .article-title { font-size: 1.5rem; }
+  .top { padding-top: 1.8rem; }
+  .row-link { flex-direction: column; gap: .15rem; }
+}

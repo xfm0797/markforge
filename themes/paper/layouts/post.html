@@ -1,0 +1,67 @@
+{{define "main"}}
+<div class="post-layout">
+  <article class="post">
+    <header class="post-header">
+      <div class="post-meta">
+        <time datetime="{{ isoDate .Post.DateParsed }}">{{ dateFormat "date" .Post.DateParsed }}</time>
+        {{ if and .Post.Draft .Site.DraftMode }}<span class="badge badge-draft">草稿</span>{{ end }}
+        {{ if themeBool "showReadingTime" true }}<span class="dot">·</span><span>{{ .Post.ReadMinutes }} 分钟阅读</span>{{ end }}
+        <span class="dot">·</span><span>{{ .Post.WordCount }} 字</span>
+      </div>
+      <h1 class="post-title">{{ .Post.Title }}</h1>
+      {{ with .Post.Description }}<p class="post-desc">{{ . }}</p>{{ end }}
+      {{ with .Post.Categories }}
+      <div class="post-cats">{{ range . }}<a class="cat" href="{{ relURL (printf "/categories/%s/" (slug .)) }}">{{ . }}</a>{{ end }}</div>
+      {{ end }}
+    </header>
+
+    {{ with .Post.Cover }}<img class="post-cover" src="{{ relURL . }}" alt="{{ $.Post.Title }}">{{ end }}
+
+    <div class="post-content">
+      {{ .Content }}
+    </div>
+
+    <footer class="post-footer">
+      {{ with .Post.Tags }}
+      <div class="post-tags">
+        {{ range . }}<a class="tag" href="{{ relURL (printf "/tags/%s/" (slug .)) }}">#{{ . }}</a>{{ end }}
+      </div>
+      {{ end }}
+      <nav class="post-nav">
+        {{ with .Data.Prev }}
+          <a class="post-nav-item prev" href="{{ relURL .URL }}">
+            <span class="nav-label">← 上一篇</span>
+            <span class="nav-title">{{ .Title }}</span>
+          </a>
+        {{ end }}
+        {{ with .Data.Next }}
+          <a class="post-nav-item next" href="{{ relURL .URL }}">
+            <span class="nav-label">下一篇 →</span>
+            <span class="nav-title">{{ .Title }}</span>
+          </a>
+        {{ end }}
+      </nav>
+      <p class="post-updated muted">更新于 {{ dateFormat "full" .Post.DateParsed }}</p>
+    </footer>
+  </article>
+
+  {{ if and (themeBool "showToc" true) .Post.TOC }}
+  <aside class="toc" aria-label="文章目录">
+    <div class="toc-inner">
+      <p class="toc-title">目录</p>
+      {{ template "toc-list" .Post.TOC }}
+    </div>
+  </aside>
+  {{ end }}
+</div>
+{{end}}
+
+{{define "toc-list"}}
+<ul class="toc-list">
+  {{ range . }}
+  <li><a href="#{{ .ID }}">{{ .Text }}</a>{{ if .Children }}{{ template "toc-list" .Children }}{{ end }}</li>
+  {{ end }}
+</ul>
+{{end}}
+
+{{template "base" .}}

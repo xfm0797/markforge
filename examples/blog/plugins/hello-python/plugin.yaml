@@ -1,0 +1,15 @@
+name: hello-python
+displayName: 示例：Python 插件
+version: 1.0.0
+author: MarkForge
+description: 演示进程外插件协议 —— 提供 hello 短代码、beforeBuild/afterBuild 钩子。默认关闭，可在插件页启用。
+author_website: ""
+command: [python3, plugin.py]
+shortcodes: [hello]
+disabledByDefault: true
+options:
+  - key: greeting
+    label: 问候语前缀
+    type: text
+    default: "你好"
+    help: 拼接在名字前

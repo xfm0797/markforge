@@ -1,0 +1,14 @@
+{{define "main"}}
+<section class="page-head">
+  <p class="eyebrow">{{ if eq .Data.Type "category" }}分类{{ else }}标签{{ end }}</p>
+  <h1>{{ .Taxonomy.Name }}</h1>
+  <p class="muted">{{ .Taxonomy.Count }} 篇文章</p>
+</section>
+
+<section class="post-list">
+  {{ range .Posts }}
+    {{ partial "post-card" (dict "post" .) }}
+  {{ end }}
+</section>
+{{end}}
+{{template "base" .}}

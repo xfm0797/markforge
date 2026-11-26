@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html { color-scheme: dark; }
+
+body {
+  @apply bg-ink-950 text-ink-100 antialiased;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+}
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { @apply bg-ink-700 rounded-full border-2 border-ink-950; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* 通用组件类 */
+@layer components {
+  .btn {
+    @apply inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium transition
+      disabled:opacity-40 disabled:cursor-not-allowed select-none;
+  }
+  .btn-primary { @apply btn bg-blue-600 text-white hover:bg-blue-500 shadow shadow-blue-950; }
+  .btn-ghost { @apply btn text-ink-300 hover:text-ink-100 hover:bg-ink-800; }
+  .btn-outline { @apply btn border border-ink-700 text-ink-200 hover:border-ink-500 hover:text-ink-100; }
+  .btn-danger { @apply btn bg-red-900/60 text-red-200 hover:bg-red-800/70 border border-red-800/60; }
+  .input {
+    @apply w-full rounded-lg border border-ink-700 bg-ink-900 px-3 py-2 text-sm text-ink-100
+      placeholder:text-ink-500 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/40 transition;
+  }
+  .label { @apply text-xs font-medium text-ink-400 mb-1.5 block; }
+  .card { @apply rounded-xl border border-ink-800 bg-ink-900/70 shadow-sm; }
+  .badge {
+    @apply inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium;
+  }
+  .toast {
+    @apply fixed bottom-5 left-1/2 -translate-x-1/2 z-50 rounded-lg px-4 py-2.5 text-sm shadow-xl
+      bg-ink-800 border border-ink-700 text-ink-100;
+  }
+}
+
+/* 编辑器文本域 */
+.editor-textarea {
+  @apply w-full h-full resize-none outline-none bg-transparent p-5
+    font-mono text-[13.5px] leading-relaxed text-ink-100;
+}
+.editor-textarea::placeholder { @apply text-ink-500; }
+
+/* 预览 iframe 内部的浅色化处理交给主题样式 */
+.preview-frame { @apply w-full h-full border-0 bg-white; }

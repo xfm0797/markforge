@@ -1,0 +1,24 @@
+{{define "main"}}
+<section class="page-head">
+  <h1>归档</h1>
+  <p class="muted">共 {{ .Site.Stats.Posts }} 篇文章</p>
+</section>
+
+<div class="archive">
+  {{ range .Data.Years }}
+  <section class="archive-year">
+    <h2 class="archive-year-title">{{ .Year }}</h2>
+    <ul class="archive-list">
+      {{ range .Posts }}
+      <li class="archive-item">
+        <time>{{ dateFormat "short" .DateParsed }}</time>
+        <a href="{{ relURL .URL }}">{{ .Title }}</a>
+        {{ if .Draft }}<span class="badge badge-draft">草稿</span>{{ end }}
+      </li>
+      {{ end }}
+    </ul>
+  </section>
+  {{ end }}
+</div>
+{{end}}
+{{template "base" .}}

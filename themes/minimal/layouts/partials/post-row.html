@@ -1,0 +1,8 @@
+{{ $p := .post }}
+<li class="row{{ if $p.Draft }} is-draft{{ end }}">
+  <a class="row-link" href="{{ relURL $p.URL }}">
+    <span class="row-title">{{ $p.Title }}{{ if $p.Draft }} <span class="badge">草稿</span>{{ end }}</span>
+    <time class="row-date" datetime="{{ isoDate $p.DateParsed }}">{{ dateFormat "short" $p.DateParsed }}</time>
+  </a>
+  {{ with $p.Description }}<p class="row-desc">{{ . }}</p>{{ end }}
+</li>

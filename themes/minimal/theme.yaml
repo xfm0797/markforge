@@ -1,0 +1,31 @@
+name: minimal
+displayName: Minimal
+version: 1.0.0
+author: MarkForge
+description: 极简阅读主题——零 JavaScript、单栏排版、衬线与无衬线双字体、跟随系统的深色模式，适合以文字为主的博客与笔记。
+license: MIT
+minVersion: 1.0.0
+config:
+  - key: font
+    label: 正文字体
+    type: select
+    default: serif
+    options:
+      - label: 衬线（阅读感更强）
+        value: serif
+      - label: 无衬线（更清爽）
+        value: sans
+  - key: accent
+    label: 强调色
+    type: color
+    default: "#b4452c"
+    help: 链接与当前导航的颜色
+  - key: showDates
+    label: 列表中显示日期
+    type: bool
+    default: true
+  - key: footerText
+    label: 页脚文字
+    type: text
+    default: ""
+    help: 留空则只显示版权信息

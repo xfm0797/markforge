@@ -1,0 +1,8 @@
+{{ $p := .p }}
+{{ if gt $p.TotalPages 1 }}
+<nav class="pagination">
+  {{ if $p.HasPrev }}<a href="{{ relURL $p.PrevURL }}">← 上一页</a>{{ end }}
+  <span class="page-info">{{ $p.Page }} / {{ $p.TotalPages }}</span>
+  {{ if $p.HasNext }}<a href="{{ relURL $p.NextURL }}">下一页 →</a>{{ end }}
+</nav>
+{{ end }}

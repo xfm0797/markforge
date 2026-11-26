@@ -1,0 +1,6 @@
+<header class="top">
+  <a class="brand" href="{{ relURL "/" }}">{{ .Site.Title }}</a>
+  <nav class="nav">
+    {{ range .Site.Menus }}<a href="{{ relURL .URL }}">{{ .Name }}</a>{{ end }}
+  </nav>
+</header>

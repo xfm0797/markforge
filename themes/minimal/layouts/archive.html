@@ -1,0 +1,25 @@
+{{define "main"}}
+<section class="intro">
+  <h1 class="intro-title">归档</h1>
+  <p class="intro-sub">共 {{ .Site.Stats.Posts }} 篇</p>
+</section>
+
+<div class="archive">
+  {{ range .Data.Years }}
+  <section class="year">
+    <h2 class="year-title">{{ .Year }}</h2>
+    <ul class="rows rows-plain">
+      {{ range .Posts }}
+      <li class="row">
+        <a class="row-link" href="{{ relURL .URL }}">
+          <span class="row-title">{{ .Title }}</span>
+          <time class="row-date">{{ dateFormat "short" .DateParsed }}</time>
+        </a>
+      </li>
+      {{ end }}
+    </ul>
+  </section>
+  {{ end }}
+</div>
+{{end}}
+{{template "base" .}}

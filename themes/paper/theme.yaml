@@ -1,0 +1,37 @@
+name: paper
+displayName: Paper
+version: 1.0.0
+author: MarkForge
+description: 温暖纸张质感、中文优先的博客主题，内置深色模式、文章目录与代码复制。
+license: MIT
+minVersion: 1.0.0
+config:
+  - key: accent
+    label: 主题色
+    type: color
+    default: "#2563eb"
+    help: 链接、按钮与高亮的主色
+  - key: width
+    label: 内容宽度
+    type: select
+    default: "860px"
+    options:
+      - label: 窄（720px）
+        value: "720px"
+      - label: 标准（860px）
+        value: "860px"
+      - label: 宽（980px）
+        value: "980px"
+  - key: showToc
+    label: 显示文章目录
+    type: bool
+    default: true
+  - key: showReadingTime
+    label: 显示阅读时长
+    type: bool
+    default: true
+  - key: footerText
+    label: 页脚自定义文字
+    type: text
+    default: ""
+    help: 留空则显示站点标题
