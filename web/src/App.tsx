@@ -141,7 +141,7 @@ export default function App() {
               </button>
             ))}
           </nav>
-          <div className="text-[10px] text-ink-500">v1.0.0</div>
+          <div className="text-[10px] text-ink-500">v0.1.0</div>
         </aside>
 
         {/* 主区域 */}

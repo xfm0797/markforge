@@ -40,7 +40,7 @@ import (
 )
 
 // Version 是应用版本号。
-const Version = "1.0.0"
+const Version = "0.1.0"
 
 // Event 是推送给前端的事件。
 type Event struct {
