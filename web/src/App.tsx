@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { api, onEvent, type BuildResult, type ServerStatus } from './api'
 import Dashboard from './pages/Dashboard'
+import Projects from './pages/Projects'
 import Posts from './pages/Posts'
 import Editor from './pages/Editor'
 import Themes from './pages/Themes'
@@ -8,7 +9,7 @@ import Plugins from './pages/Plugins'
 import Deploy from './pages/Deploy'
 import Settings from './pages/Settings'
 
-export type Route = 'dashboard' | 'posts' | 'editor' | 'themes' | 'plugins' | 'deploy' | 'settings'
+export type Route = 'dashboard' | 'projects' | 'posts' | 'editor' | 'themes' | 'plugins' | 'deploy' | 'settings'
 
 // ---- 全局上下文：构建状态 / 预览状态 / 路由 ----
 
@@ -72,7 +73,7 @@ export default function App() {
   const applyHash = useCallback(() => {
     const h = window.location.hash.replace(/^#\/?/, '')
     const [name, qs] = h.split('?')
-    const valid: Route[] = ['dashboard', 'posts', 'editor', 'themes', 'plugins', 'deploy', 'settings']
+    const valid: Route[] = ['dashboard', 'projects', 'posts', 'editor', 'themes', 'plugins', 'deploy', 'settings']
     if (valid.includes(name as Route)) setRoute(name as Route)
     const params: Record<string, string> = {}
     if (qs) new URLSearchParams(qs).forEach((v, k) => { params[k] = v })
@@ -107,6 +108,7 @@ export default function App() {
 
   const nav: Array<{ key: Route; label: string; icon: string }> = [
     { key: 'dashboard', label: '概览', icon: 'M3 12l9-8 9 8M5 10v10h14V10' },
+    { key: 'projects', label: '站点', icon: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z' },
     { key: 'posts', label: '文章', icon: 'M4 5h16M4 10h16M4 15h10M4 20h7' },
     { key: 'themes', label: '主题', icon: 'M4 4h16v13H8l-4 4V4z' },
     { key: 'plugins', label: '插件', icon: 'M9 3h6v4h4v6h-4v8H9v-8H5V7h4V3z' },
@@ -147,6 +149,7 @@ export default function App() {
         {/* 主区域 */}
         <main className="flex-1 overflow-hidden bg-ink-950">
           {route === 'dashboard' && <Dashboard runBuild={runBuild} />}
+          {route === 'projects' && <Projects />}
           {route === 'posts' && <Posts />}
           {route === 'editor' && <Editor />}
           {route === 'themes' && <Themes />}

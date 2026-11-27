@@ -12,24 +12,33 @@ package webui
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"net"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	mf "github.com/markforge/markforge"
 	"github.com/markforge/markforge/internal/app"
+	"github.com/markforge/markforge/internal/projects"
 	"github.com/markforge/markforge/internal/rpc"
 	mfserver "github.com/markforge/markforge/internal/server"
 )
 
 // Control 是控制服务器。
+//
+// 站点切换需要替换整个 App 与 RPC 路由，因此二者都放在锁后动态读取：
+// 正在处理的请求先取到当时的 handler，新请求自然落到新站点。
 type Control struct {
-	app   *app.App
-	rpc   *rpc.Server
-	hub   *mfserver.Hub
-	token string
+	mu      sync.RWMutex
+	app     *app.App
+	handler http.Handler
+	hub     *mfserver.Hub
+	token   string
 
 	srv  *http.Server
 	addr string
@@ -38,15 +47,196 @@ type Control struct {
 
 // New 创建控制服务器（不监听）。
 func New(a *app.App, token string) *Control {
-	c := &Control{app: a, rpc: rpc.New(a), hub: mfserver.NewHub(), token: token}
-	// 应用事件 → WebSocket 广播
-	// （app.Open/Create 传入的 emit 已指向 c.broadcast）
+	c := &Control{hub: mfserver.NewHub(), token: token}
+	c.install(a)
 	return c
+}
+
+// install 为应用装配 RPC 并接通事件通道。
+// 仅在 New 或 switchTo 持锁期间调用，无并发读者。
+func (c *Control) install(a *app.App) {
+	s := rpc.New(a)
+	s.SetSiteManager(c)
+	c.app = a
+	c.handler = s.Handler()
+	a.SetEmitter(c.Emit)
+}
+
+// currentApp 返回当前站点实例。
+func (c *Control) currentApp() *app.App {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.app
+}
+
+// currentHandler 返回当前站点的 RPC 处理器。
+func (c *Control) currentHandler() http.Handler {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.handler
+}
+
+// switchTo 把控制服务器切换到新站点，并释放旧站点资源。
+func (c *Control) switchTo(next *app.App) {
+	c.mu.Lock()
+	old := c.app
+	s := rpc.New(next)
+	s.SetSiteManager(c)
+	c.app = next
+	c.handler = s.Handler()
+	c.mu.Unlock()
+
+	next.SetEmitter(c.Emit)
+	if old != nil && old != next {
+		// 先摘掉事件出口，避免旧站点的预览/构建事件串到新 UI。
+		old.SetEmitter(nil)
+		old.Close()
+	}
+}
+
+// CloseApp 关闭当前站点（进程退出前调用）。
+func (c *Control) CloseApp() {
+	if a := c.currentApp(); a != nil {
+		a.Close()
+	}
 }
 
 // Emit 把事件广播给所有连接的前端。
 func (c *Control) Emit(ev app.Event) {
 	c.hub.Broadcast(ev.Type, ev.Payload)
+}
+
+// ---------------------------------------------------------------------------
+// 站点管理（实现 rpc.SiteManager）
+// ---------------------------------------------------------------------------
+
+// SiteEntry 是站点在 UI 中的展示项。
+type SiteEntry struct {
+	Root       string `json:"root"`
+	Title      string `json:"title"`
+	LastOpened int64  `json:"lastOpened"`
+	Exists     bool   `json:"exists"`
+	Current    bool   `json:"current"`
+}
+
+// SiteList 返回当前站点与最近打开的站点列表。
+func (c *Control) SiteList() (any, error) {
+	cur := c.currentApp()
+	if cur == nil {
+		return nil, errors.New("站点尚未就绪")
+	}
+	recents, err := projects.Load()
+	if err != nil {
+		return nil, err
+	}
+	curEntry := c.entryFor(cur)
+	entries := make([]SiteEntry, 0, len(recents)+1)
+	entries = append(entries, curEntry)
+	for _, r := range recents {
+		if sameRoot(r.Root, curEntry.Root) {
+			continue
+		}
+		entries = append(entries, SiteEntry{
+			Root:       r.Root,
+			Title:      r.Title,
+			LastOpened: r.LastOpened,
+			Exists:     projects.Exists(r.Root),
+		})
+	}
+	return map[string]any{"current": curEntry, "recents": entries}, nil
+}
+
+// SwitchSite 打开指定目录已有站点并切换过去。
+func (c *Control) SwitchSite(root string) (any, error) {
+	if strings.TrimSpace(root) == "" {
+		return nil, errors.New("请填写站点目录")
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	if cur := c.currentApp(); cur != nil && sameRoot(cur.Root(), abs) {
+		return c.entryFor(cur), nil
+	}
+	next, err := app.Open(abs, c.Emit)
+	if err != nil {
+		return nil, err
+	}
+	c.switchTo(next)
+	entry := c.entryFor(next)
+	_ = projects.Touch(abs, entry.Title)
+	return entry, nil
+}
+
+// CreateSite 在指定目录新建站点并切换过去；失败时不切换。
+func (c *Control) CreateSite(root, title, theme string) (any, error) {
+	if strings.TrimSpace(root) == "" {
+		return nil, errors.New("请填写新站点目录")
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	_, statErr := os.Stat(abs)
+	existed := statErr == nil
+
+	next, err := app.Create(abs, c.Emit)
+	if err != nil {
+		return nil, err
+	}
+	// 创建后若配置写入失败，清理半成品，避免留下打不开的目录。
+	cleanup := func() {
+		next.Close()
+		if !existed {
+			_ = os.RemoveAll(abs)
+		}
+	}
+	if t := strings.TrimSpace(title); t != "" {
+		cfg := next.Config()
+		cfg.Site.Title = t
+		if err := next.SaveConfig(cfg); err != nil {
+			cleanup()
+			return nil, err
+		}
+	}
+	if th := strings.TrimSpace(theme); th != "" {
+		if err := next.ApplyTheme(th); err != nil {
+			cleanup()
+			return nil, err
+		}
+	}
+
+	c.switchTo(next)
+	entry := c.entryFor(next)
+	_ = projects.Touch(abs, entry.Title)
+	return entry, nil
+}
+
+func (c *Control) entryFor(a *app.App) SiteEntry {
+	title := ""
+	if a != nil {
+		title = a.Config().Site.Title
+	}
+	if title == "" && a != nil {
+		title = filepath.Base(a.Root())
+	}
+	e := SiteEntry{Title: title, Exists: true, Current: true}
+	if a != nil {
+		e.Root = a.Root()
+	}
+	return e
+}
+
+func sameRoot(a, b string) bool {
+	if a == "" || b == "" {
+		return false
+	}
+	aa, err1 := filepath.Abs(a)
+	bb, err2 := filepath.Abs(b)
+	if err1 != nil || err2 != nil {
+		return filepath.Clean(a) == filepath.Clean(b)
+	}
+	return filepath.Clean(aa) == filepath.Clean(bb)
 }
 
 // Start 监听 127.0.0.1 随机端口并开始服务。
@@ -60,7 +250,9 @@ func (c *Control) Start() error {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", c.handleIndex)
-	mux.Handle("/api/rpc", c.auth(c.rpc.Handler()))
+	mux.Handle("/api/rpc", c.auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c.currentHandler().ServeHTTP(w, r)
+	})))
 	mux.Handle("/api/theme/", c.auth(http.HandlerFunc(c.handleThemeAsset)))
 	mux.HandleFunc("/api/events", c.authWS)
 	mux.HandleFunc("/api/health", func(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +316,7 @@ func (c *Control) handleThemeAsset(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad path", http.StatusBadRequest)
 		return
 	}
-	data, err := c.app.ThemeAsset(rel)
+	data, err := c.currentApp().ThemeAsset(rel)
 	if err != nil {
 		http.NotFound(w, r)
 		return

@@ -16,11 +16,25 @@ import (
 	"github.com/markforge/markforge/internal/config"
 )
 
+// SiteManager 由控制服务器实现，负责站点列表与热切换。
+//
+// rpc.Server 绑定单个 app.App；切换站点需要替换整个 App 实例，
+// 因此这部分能力通过接口反向委托给持有当前实例的 webui.Control。
+type SiteManager interface {
+	SiteList() (any, error)
+	SwitchSite(root string) (any, error)
+	CreateSite(root, title, theme string) (any, error)
+}
+
 // Server 是 RPC 路由器。
 type Server struct {
 	app     *app.App
+	sites   SiteManager
 	methods map[string]func(json.RawMessage) (any, error)
 }
+
+// SetSiteManager 注入站点管理器（webui 装配时调用）。
+func (s *Server) SetSiteManager(m SiteManager) { s.sites = m }
 
 // New 创建并注册全部方法。
 func New(a *app.App) *Server {
@@ -121,6 +135,40 @@ func decode(params json.RawMessage, v any) error {
 
 func (s *Server) register() {
 	a := s.app
+
+	// ---- 站点（新建 / 打开 / 切换）----
+	s.reg("projects.list", func(_ json.RawMessage) (any, error) {
+		if s.sites == nil {
+			return nil, errors.New("当前环境不支持站点管理")
+		}
+		return s.sites.SiteList()
+	})
+	s.reg("projects.open", func(p json.RawMessage) (any, error) {
+		if s.sites == nil {
+			return nil, errors.New("当前环境不支持站点管理")
+		}
+		var v struct {
+			Root string `json:"root"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return s.sites.SwitchSite(v.Root)
+	})
+	s.reg("projects.create", func(p json.RawMessage) (any, error) {
+		if s.sites == nil {
+			return nil, errors.New("当前环境不支持站点管理")
+		}
+		var v struct {
+			Root  string `json:"root"`
+			Title string `json:"title"`
+			Theme string `json:"theme"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return s.sites.CreateSite(v.Root, v.Title, v.Theme)
+	})
 
 	// ---- 应用 ----
 	s.reg("app.info", func(_ json.RawMessage) (any, error) {

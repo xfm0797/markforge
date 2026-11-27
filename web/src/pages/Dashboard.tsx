@@ -52,9 +52,14 @@ export default function Dashboard({ runBuild }: { runBuild: () => void }) {
           <h1 className="text-xl font-semibold tracking-tight">概览</h1>
           <p className="mt-0.5 text-xs text-ink-500">{info?.root ?? ''}</p>
         </div>
-        <button className="btn-primary" onClick={runBuild} disabled={building}>
-          {building ? '构建中…' : '▶ 构建站点'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button className="btn-outline" onClick={() => navigate('projects')}>
+            站点管理
+          </button>
+          <button className="btn-primary" onClick={runBuild} disabled={building}>
+            {building ? '构建中…' : '▶ 构建站点'}
+          </button>
+        </div>
       </header>
 
       {/* 统计卡片 */}

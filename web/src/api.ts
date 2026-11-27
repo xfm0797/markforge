@@ -176,6 +176,19 @@ export interface AppInfo {
   logs: string[]
 }
 
+export interface ProjectEntry {
+  root: string
+  title: string
+  lastOpened: number
+  exists: boolean
+  current: boolean
+}
+
+export interface ProjectsInfo {
+  current: ProjectEntry
+  recents: ProjectEntry[]
+}
+
 // ---------------------------------------------------------------------------
 // API 封装
 // ---------------------------------------------------------------------------
@@ -183,6 +196,11 @@ export interface AppInfo {
 export const api = {
   info: () => call<AppInfo>('app.info'),
   logs: () => call<string[]>('app.logs'),
+
+  projectsList: () => call<ProjectsInfo>('projects.list'),
+  projectsOpen: (root: string) => call<ProjectEntry>('projects.open', { root }),
+  projectsCreate: (root: string, title: string, theme: string) =>
+    call<ProjectEntry>('projects.create', { root, title, theme }),
 
   configGet: () => call<SiteConfig>('config.get'),
   configSave: (config: SiteConfig) => call('config.save', { config }),

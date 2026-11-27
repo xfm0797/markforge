@@ -18,6 +18,7 @@ import (
 	"github.com/markforge/markforge/internal/config"
 	"github.com/markforge/markforge/internal/credentials"
 	"github.com/markforge/markforge/internal/deploy"
+	"github.com/markforge/markforge/internal/projects"
 	"github.com/markforge/markforge/internal/server"
 	"github.com/markforge/markforge/internal/theme"
 	"github.com/markforge/markforge/internal/webui"
@@ -91,6 +92,13 @@ func runApp(args []string) {
 
 	root := findProjectRoot(*project)
 	if root == "" {
+		// 回退到上一次打开的站点，仍找不到才在用户目录创建默认项目
+		if last, ok := projects.MostRecent(); ok {
+			root = last
+			fmt.Printf("继续上次的站点：%s\n", last)
+		}
+	}
+	if root == "" {
 		// 交互缺省：在用户目录创建默认项目
 		home, _ := os.UserHomeDir()
 		root = filepath.Join(home, ".markforge", "site")
@@ -101,10 +109,13 @@ func runApp(args []string) {
 		fmt.Fprintln(os.Stderr, "启动失败:", err)
 		os.Exit(1)
 	}
-	defer a.Close()
+
+	// 记录最近项目（失败不影响启动）
+	_ = projects.Touch(a.Root(), a.Config().Site.Title)
 
 	token := app.RandomToken()
 	control := newControl(a, token)
+	defer control.CloseApp()
 	if err := control.Start(); err != nil {
 		fmt.Fprintln(os.Stderr, "控制服务器启动失败:", err)
 		os.Exit(1)
