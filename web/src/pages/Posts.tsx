@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type PostSummary } from '../api'
+import { api, type PostSummary, type PostTemplateInfo } from '../api'
 import { useApp } from '../App'
 
 export default function Posts() {
@@ -9,7 +9,18 @@ export default function Posts() {
   const [showDrafts, setShowDrafts] = useState(true)
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
+  const [templates, setTemplates] = useState<PostTemplateInfo[]>([])
+  const [newTemplate, setNewTemplate] = useState('default')
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    api.postsTemplates()
+      .then((list) => {
+        setTemplates(list)
+        setNewTemplate((cur) => (list.some((t) => t.name === cur) ? cur : list[0]?.name ?? cur))
+      })
+      .catch(() => {})
+  }, [])
 
   const load = useCallback(() => {
     api.postsList(query, showDrafts).then(setPosts).catch((e) => toast((e as Error).message, 'error'))
@@ -26,7 +37,7 @@ export default function Posts() {
     if (!newTitle.trim()) return
     setCreating(true)
     try {
-      const res = await api.postsCreate(newTitle.trim(), kind, false)
+      const res = await api.postsCreate(newTitle.trim(), kind, false, kind === 'post' ? newTemplate : '')
       setNewTitle('')
       navigate('editor', { path: res.path })
     } catch (e) {
@@ -89,6 +100,16 @@ export default function Posts() {
               onChange={(e) => setNewTitle(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && create('post')}
             />
+            <select
+              className="input max-w-40"
+              value={newTemplate}
+              onChange={(e) => setNewTemplate(e.target.value)}
+              title="文章模板"
+            >
+              {templates.map((t) => (
+                <option key={t.name} value={t.name}>{t.label}</option>
+              ))}
+            </select>
             <button className="btn-primary" disabled={creating || !newTitle.trim()} onClick={() => create('post')}>
               创建文章
             </button>

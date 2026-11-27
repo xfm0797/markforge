@@ -67,7 +67,7 @@ func printHelp() {
   markforge init [目录]         初始化新站点
   markforge build [--drafts]    构建站点到 dist/
   markforge serve [--drafts]    启动本地预览（含热重载）
-  markforge new <标题> [--page] 新建文章
+  markforge new <标题> [--page] [--template 教程] 新建文章
   markforge deploy [--target x] 构建并部署（github|cloudflare|netlify|vercel）
   markforge theme list          列出可用主题（含校验警告）
   markforge theme new <名称>     复制内置主题为可修改的副本（--from 指定起点）
@@ -271,6 +271,7 @@ func cmdNew(args []string) {
 	fs := flag.NewFlagSet("new", flag.ExitOnError)
 	page := fs.Bool("page", false, "创建独立页面")
 	draft := fs.Bool("draft", false, "创建为草稿")
+	template := fs.String("template", "", "文章模板名（内置 default/tutorial/note，或 .markforge/templates/posts 下的文件名）")
 	_ = fs.Parse(args[1:])
 	a := mustOpen()
 	defer a.Close()
@@ -278,7 +279,7 @@ func cmdNew(args []string) {
 	if *page {
 		kind = "page"
 	}
-	path, err := a.CreatePost(args[0], kind, *draft)
+	path, err := a.CreatePostWithTemplate(args[0], kind, *draft, *template)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

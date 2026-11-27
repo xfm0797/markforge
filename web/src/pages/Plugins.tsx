@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type PluginInfo, type PluginOption } from '../api'
+import { api, type PluginInfo, type PluginOption, type PluginPreset } from '../api'
 import { useApp } from '../App'
 
 export default function Plugins() {
@@ -8,6 +8,9 @@ export default function Plugins() {
   const [editing, setEditing] = useState<string | null>(null)
   const [values, setValues] = useState<Record<string, Record<string, unknown>>>({})
   const [dirty, setDirty] = useState(false)
+  const [presets, setPresets] = useState<PluginPreset[]>([])
+  const [presetName, setPresetName] = useState('')
+  const [presetSaveName, setPresetSaveName] = useState('')
 
   const load = () => {
     api.pluginsList().then((list) => {
@@ -18,6 +21,52 @@ export default function Plugins() {
     }).catch((e) => toast((e as Error).message, 'error'))
   }
   useEffect(load, [toast])
+
+  useEffect(() => {
+    api.pluginPresets()
+      .then((list) => {
+        setPresets(list)
+        setPresetName((cur) => (list.some((p) => p.name === cur) ? cur : list[0]?.name ?? ''))
+      })
+      .catch(() => {})
+  }, [])
+
+  const applyPreset = async () => {
+    if (!presetName) return
+    try {
+      setPresets(await api.pluginPresetApply(presetName))
+      toast(`已应用预设「${presetName}」`)
+      load()
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
+  const savePreset = async () => {
+    const name = presetSaveName.trim()
+    if (!name) return
+    try {
+      setPresets(await api.pluginPresetSave(name))
+      setPresetName(name)
+      setPresetSaveName('')
+      toast(`已保存预设「${name}」`)
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
+  const deletePreset = async () => {
+    if (!presetName) return
+    if (!window.confirm(`确定删除预设「${presetName}」？`)) return
+    try {
+      const list = await api.pluginPresetDelete(presetName)
+      setPresets(list)
+      setPresetName(list[0]?.name ?? '')
+      toast('预设已删除')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
 
   const toggle = async (p: PluginInfo) => {
     try {
@@ -47,6 +96,44 @@ export default function Plugins() {
       <p className="mt-1 text-xs text-ink-500">
         内置插件以 Go 实现、随二进制分发；第三方插件放在项目 plugins/ 目录（plugin.yaml + 命令行进程，语言不限）。
       </p>
+
+      <section className="card mt-5 max-w-3xl p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="mr-1 text-sm font-semibold">配置预设</h2>
+          <select
+            className="input max-w-44"
+            value={presetName}
+            onChange={(e) => setPresetName(e.target.value)}
+            disabled={presets.length === 0}
+          >
+            {presets.length === 0 && <option value="">暂无预设</option>}
+            {presets.map((p) => (
+              <option key={p.name} value={p.name}>{p.name}</option>
+            ))}
+          </select>
+          <button className="btn-outline !text-xs" onClick={applyPreset} disabled={!presetName}>
+            应用
+          </button>
+          <button className="btn-ghost !text-xs" onClick={deletePreset} disabled={!presetName}>
+            删除
+          </button>
+          <div className="ml-auto flex items-center gap-2">
+            <input
+              className="input max-w-40"
+              placeholder="预设名称"
+              value={presetSaveName}
+              onChange={(e) => setPresetSaveName(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && savePreset()}
+            />
+            <button className="btn-primary !text-xs" onClick={savePreset} disabled={!presetSaveName.trim()}>
+              保存当前
+            </button>
+          </div>
+        </div>
+        <p className="mt-2 text-[11px] text-ink-500">
+          预设保存当前全部插件的启用状态与参数，可在不同组合间快速切换。
+        </p>
+      </section>
 
       <ul className="mt-5 space-y-2 max-w-3xl">
         {plugins.map((p) => (

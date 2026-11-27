@@ -168,8 +168,13 @@ func (c *Control) SwitchSite(root string) (any, error) {
 	return entry, nil
 }
 
-// CreateSite 在指定目录新建站点并切换过去；失败时不切换。
-func (c *Control) CreateSite(root, title, theme string) (any, error) {
+// SiteTemplates 返回新建站点可选的初始化模板。
+func (c *Control) SiteTemplates() (any, error) {
+	return app.SiteTemplates(), nil
+}
+
+// CreateSite 按模板在指定目录新建站点并切换过去；失败时不切换。
+func (c *Control) CreateSite(root, title, theme, template string) (any, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, errors.New("请填写新站点目录")
 	}
@@ -180,30 +185,17 @@ func (c *Control) CreateSite(root, title, theme string) (any, error) {
 	_, statErr := os.Stat(abs)
 	existed := statErr == nil
 
-	next, err := app.Create(abs, c.Emit)
+	next, err := app.CreateWithOptions(abs, c.Emit, app.SiteOptions{
+		Title:    title,
+		Theme:    theme,
+		Template: template,
+	})
 	if err != nil {
-		return nil, err
-	}
-	// 创建后若配置写入失败，清理半成品，避免留下打不开的目录。
-	cleanup := func() {
-		next.Close()
+		// 新建流程已在 app 层失败；若目录原本不存在，清掉半成品。
 		if !existed {
 			_ = os.RemoveAll(abs)
 		}
-	}
-	if t := strings.TrimSpace(title); t != "" {
-		cfg := next.Config()
-		cfg.Site.Title = t
-		if err := next.SaveConfig(cfg); err != nil {
-			cleanup()
-			return nil, err
-		}
-	}
-	if th := strings.TrimSpace(theme); th != "" {
-		if err := next.ApplyTheme(th); err != nil {
-			cleanup()
-			return nil, err
-		}
+		return nil, err
 	}
 
 	c.switchTo(next)

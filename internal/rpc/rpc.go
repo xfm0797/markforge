@@ -22,8 +22,9 @@ import (
 // 因此这部分能力通过接口反向委托给持有当前实例的 webui.Control。
 type SiteManager interface {
 	SiteList() (any, error)
+	SiteTemplates() (any, error)
 	SwitchSite(root string) (any, error)
-	CreateSite(root, title, theme string) (any, error)
+	CreateSite(root, title, theme, template string) (any, error)
 }
 
 // Server 是 RPC 路由器。
@@ -143,6 +144,12 @@ func (s *Server) register() {
 		}
 		return s.sites.SiteList()
 	})
+	s.reg("projects.templates", func(_ json.RawMessage) (any, error) {
+		if s.sites == nil {
+			return nil, errors.New("当前环境不支持站点管理")
+		}
+		return s.sites.SiteTemplates()
+	})
 	s.reg("projects.open", func(p json.RawMessage) (any, error) {
 		if s.sites == nil {
 			return nil, errors.New("当前环境不支持站点管理")
@@ -160,14 +167,15 @@ func (s *Server) register() {
 			return nil, errors.New("当前环境不支持站点管理")
 		}
 		var v struct {
-			Root  string `json:"root"`
-			Title string `json:"title"`
-			Theme string `json:"theme"`
+			Root     string `json:"root"`
+			Title    string `json:"title"`
+			Theme    string `json:"theme"`
+			Template string `json:"template"`
 		}
 		if err := decode(p, &v); err != nil {
 			return nil, err
 		}
-		return s.sites.CreateSite(v.Root, v.Title, v.Theme)
+		return s.sites.CreateSite(v.Root, v.Title, v.Theme, v.Template)
 	})
 
 	// ---- 应用 ----
@@ -239,16 +247,20 @@ func (s *Server) register() {
 		}
 		return a.GetPost(v.Path)
 	})
+	s.reg("posts.templates", func(_ json.RawMessage) (any, error) {
+		return a.PostTemplates(), nil
+	})
 	s.reg("posts.create", func(p json.RawMessage) (any, error) {
 		var v struct {
-			Title string `json:"title"`
-			Kind  string `json:"kind"`
-			Draft bool   `json:"draft"`
+			Title    string `json:"title"`
+			Kind     string `json:"kind"`
+			Draft    bool   `json:"draft"`
+			Template string `json:"template"`
 		}
 		if err := decode(p, &v); err != nil {
 			return nil, err
 		}
-		return a.CreatePost(v.Title, v.Kind, v.Draft)
+		return a.CreatePostWithTemplate(v.Title, v.Kind, v.Draft, v.Template)
 	})
 	s.reg("posts.save", func(p json.RawMessage) (any, error) {
 		var v struct {
@@ -373,6 +385,36 @@ func (s *Server) register() {
 			return nil, err
 		}
 		return nil, a.SavePluginOptions(v.Name, v.Options)
+	})
+
+	// ---- 插件配置预设 ----
+	s.reg("plugins.presets.list", func(_ json.RawMessage) (any, error) { return a.PluginPresets() })
+	s.reg("plugins.presets.save", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name string `json:"name"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.SavePluginPreset(v.Name)
+	})
+	s.reg("plugins.presets.apply", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name string `json:"name"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.ApplyPluginPreset(v.Name)
+	})
+	s.reg("plugins.presets.delete", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name string `json:"name"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.DeletePluginPreset(v.Name)
 	})
 
 	// ---- 部署 ----

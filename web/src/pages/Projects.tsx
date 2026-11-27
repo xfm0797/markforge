@@ -1,20 +1,28 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { api, type ProjectsInfo, type ThemeInfo } from '../api'
+import { api, type ProjectsInfo, type SiteTemplateInfo, type ThemeInfo } from '../api'
 import { useApp } from '../App'
 
 export default function Projects() {
   const { toast } = useApp()
   const [info, setInfo] = useState<ProjectsInfo | null>(null)
   const [themes, setThemes] = useState<ThemeInfo[]>([])
+  const [siteTemplates, setSiteTemplates] = useState<SiteTemplateInfo[]>([])
   const [busy, setBusy] = useState('')
 
   const [openPath, setOpenPath] = useState('')
   const [newPath, setNewPath] = useState('')
   const [newTitle, setNewTitle] = useState('')
   const [newTheme, setNewTheme] = useState('paper')
+  const [newTemplate, setNewTemplate] = useState('blog')
 
   useEffect(() => {
     api.projectsList().then(setInfo).catch((e) => toast((e as Error).message, 'error'))
+    api.projectsTemplates()
+      .then((list) => {
+        setSiteTemplates(list)
+        setNewTemplate((cur) => (list.some((t) => t.name === cur) ? cur : list[0]?.name ?? cur))
+      })
+      .catch(() => {})
     api.themesList()
       .then((list) => {
         setThemes(list)
@@ -22,6 +30,14 @@ export default function Projects() {
       })
       .catch(() => {})
   }, [toast])
+
+  // 切换站点模板时，主题跟随模板默认值（用户仍可再手动改）
+  useEffect(() => {
+    const tpl = siteTemplates.find((t) => t.name === newTemplate)
+    if (tpl?.theme && themes.some((t) => t.name === tpl.theme)) setNewTheme(tpl.theme)
+  }, [newTemplate, siteTemplates, themes])
+
+  const selectedTemplate = siteTemplates.find((t) => t.name === newTemplate)
 
   const reload = () => window.location.reload()
 
@@ -42,7 +58,7 @@ export default function Projects() {
     if (!newPath.trim() || busy) return
     setBusy('create')
     try {
-      await api.projectsCreate(newPath.trim(), newTitle.trim(), newTheme)
+      await api.projectsCreate(newPath.trim(), newTitle.trim(), newTheme, newTemplate)
       reload()
     } catch (e) {
       toast((e as Error).message, 'error')
@@ -151,6 +167,17 @@ export default function Projects() {
                 placeholder="我的新站点"
                 onChange={(e) => setNewTitle(e.target.value)}
               />
+            </div>
+            <div>
+              <span className="label">站点模板</span>
+              <select className="input" value={newTemplate} onChange={(e) => setNewTemplate(e.target.value)}>
+                {siteTemplates.map((t) => (
+                  <option key={t.name} value={t.name}>{t.label}</option>
+                ))}
+              </select>
+              {selectedTemplate?.description && (
+                <p className="mt-1 text-[11px] text-ink-500">{selectedTemplate.description}</p>
+              )}
             </div>
             <div>
               <span className="label">初始主题</span>

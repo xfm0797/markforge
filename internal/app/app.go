@@ -100,8 +100,20 @@ func Open(root string, emit EventFunc) (*App, error) {
 	return newApp(abs, cfg, emit), nil
 }
 
-// Create 创建新项目：写入 config.yaml、复制默认主题、生成示例文章。
+// SiteOptions 控制新建站点的初始形态。
+type SiteOptions struct {
+	Title    string
+	Theme    string
+	Template string // 站点模板名，空字符串表示默认（博客）
+}
+
+// Create 创建新项目（默认模板）：写入 config.yaml、复制默认主题、生成示例内容。
 func Create(root string, emit EventFunc) (*App, error) {
+	return CreateWithOptions(root, emit, SiteOptions{})
+}
+
+// CreateWithOptions 按站点模板创建新项目。
+func CreateWithOptions(root string, emit EventFunc, opts SiteOptions) (*App, error) {
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
@@ -112,8 +124,14 @@ func Create(root string, emit EventFunc) (*App, error) {
 	if _, err := os.Stat(filepath.Join(abs, config.FileName)); err == nil {
 		return nil, fmt.Errorf("%s 已是 MarkForge 项目", abs)
 	}
-	cfg := config.Default()
-	cfg.Site.BaseURL = "http://localhost:4000"
+	tpl, ok := SiteTemplateFor(opts.Template)
+	if !ok {
+		return nil, fmt.Errorf("未知的站点模板 %q", opts.Template)
+	}
+	cfg, err := siteConfig(tpl, opts)
+	if err != nil {
+		return nil, err
+	}
 	if err := cfg.Save(abs); err != nil {
 		return nil, err
 	}
@@ -129,36 +147,7 @@ func Create(root string, emit EventFunc) (*App, error) {
 			return nil, fmt.Errorf("落地默认主题失败: %w", err)
 		}
 	}
-	welcome := `---
-title: 欢迎使用 MarkForge
-date: %s
-tags: [开始]
-categories: [指南]
-description: 三步开始写作：新建文章 → 实时预览 → 一键部署。
----
-
-# 欢迎使用 MarkForge
-
-1. 在左侧新建文章，直接写 Markdown
-2. 打开右侧预览，保存即热重载
-3. 在「部署」页绑定平台，一键发布
-
-> 这篇文章可以随意修改或删除。
-`
-	if err := os.WriteFile(filepath.Join(abs, "content", "posts", "hello-markforge.md"),
-		[]byte(fmt.Sprintf(welcome, time.Now().Format("2006-01-02 15:04:05"))), 0o644); err != nil {
-		return nil, err
-	}
-	about := `---
-title: 关于
-layout: page
----
-
-# 关于
-
-用一句话介绍你自己。
-`
-	if err := os.WriteFile(filepath.Join(abs, "content", "pages", "about.md"), []byte(about), 0o644); err != nil {
+	if err := writeSiteSamples(abs, tpl); err != nil {
 		return nil, err
 	}
 	return newApp(abs, cfg, emit), nil
@@ -477,42 +466,50 @@ func (a *App) SavePost(sourcePath, raw string, expectedVersion string) (string, 
 	return contentVersion([]byte(raw)), nil
 }
 
-// CreatePost 新建文章，返回文件路径。
+// CreatePost 新建文章（默认模板），返回文件路径。
 func (a *App) CreatePost(title string, kind string, draft bool) (string, error) {
+	return a.CreatePostWithTemplate(title, kind, draft, "")
+}
+
+// CreatePostWithTemplate 按指定文章模板新建内容，返回文件路径。
+func (a *App) CreatePostWithTemplate(title, kind string, draft bool, template string) (string, error) {
 	a.mu.RLock()
 	cfg := a.cfg.Clone()
+	root := a.root
 	a.mu.RUnlock()
-	if strings.TrimSpace(title) == "" {
+
+	title = strings.TrimSpace(title)
+	if title == "" {
 		return "", fmt.Errorf("标题不能为空")
 	}
 	slug := slugify(title)
 	if kind != "page" {
 		kind = "post"
 	}
+	now := time.Now()
+	body, err := a.newPostContent(title, kind, slug, draft, template, now)
+	if err != nil {
+		return "", err
+	}
+
 	dir := "posts"
 	if kind == "page" {
 		dir = "pages"
 	}
-	now := time.Now()
 	name := now.Format("2006-01-02") + "-" + slug + ".md"
 	relPath := filepath.ToSlash(filepath.Join(cfg.Build.ContentDir, dir, name))
-	full := filepath.Join(a.root, relPath)
+	full := filepath.Join(root, relPath)
 	if _, err := os.Stat(full); err == nil {
 		// 同日同名：加序号
 		for i := 2; i < 100; i++ {
 			alt := fmt.Sprintf("%s-%d.md", strings.TrimSuffix(name, ".md"), i)
-			full = filepath.Join(a.root, cfg.Build.ContentDir, dir, alt)
+			full = filepath.Join(root, cfg.Build.ContentDir, dir, alt)
 			relPath = filepath.ToSlash(filepath.Join(cfg.Build.ContentDir, dir, alt))
 			if _, err := os.Stat(full); err != nil {
 				break
 			}
 		}
 	}
-	fm, err := buildNewFrontMatter(title, now, draft)
-	if err != nil {
-		return "", err
-	}
-	body := fm + "\n# " + strings.ReplaceAll(title, "\n", " ") + "\n\n"
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		return "", err
 	}
@@ -523,7 +520,7 @@ func (a *App) CreatePost(title string, kind string, draft bool) (string, error) 
 		for i := 2; i < 100; i++ {
 			alt := fmt.Sprintf("%s-%d.md", strings.TrimSuffix(name, ".md"), i)
 			relPath = filepath.ToSlash(filepath.Join(cfg.Build.ContentDir, dir, alt))
-			full = filepath.Join(a.root, relPath)
+			full = filepath.Join(root, relPath)
 			f, err = os.OpenFile(full, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 			if err == nil {
 				break

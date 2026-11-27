@@ -103,6 +103,14 @@ func TestSiteCreateAndSwitch(t *testing.T) {
 		t.Fatalf("最近列表应至少包含两个站点，实际 %d", len(recents))
 	}
 
+	// 模板列表通过 RPC 暴露
+	if tpls, _ := rpcCall(t, url, "test-token", "projects.templates", map[string]any{})["data"].([]any); len(tpls) == 0 {
+		t.Fatal("projects.templates 应返回内置站点模板")
+	}
+	if tpls, _ := rpcCall(t, url, "test-token", "posts.templates", map[string]any{})["data"].([]any); len(tpls) == 0 {
+		t.Fatal("posts.templates 应返回内置文章模板")
+	}
+
 	// 切换回 A
 	mustData(t, rpcCall(t, url, "test-token", "projects.open", map[string]any{"root": rootA}))
 	if got := c.currentApp().Root(); got != filepath.Clean(rootA) {

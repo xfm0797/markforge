@@ -189,6 +189,20 @@ export interface ProjectsInfo {
   recents: ProjectEntry[]
 }
 
+export interface SiteTemplateInfo {
+  name: string; label: string; description: string; theme: string
+}
+
+export interface PostTemplateInfo {
+  name: string; label: string; description: string; builtin: boolean
+}
+
+export interface PluginPreset {
+  name: string
+  savedAt: number
+  plugins: Array<{ name: string; enabled: boolean | null; options: Record<string, unknown> }>
+}
+
 // ---------------------------------------------------------------------------
 // API 封装
 // ---------------------------------------------------------------------------
@@ -198,9 +212,10 @@ export const api = {
   logs: () => call<string[]>('app.logs'),
 
   projectsList: () => call<ProjectsInfo>('projects.list'),
+  projectsTemplates: () => call<SiteTemplateInfo[]>('projects.templates'),
   projectsOpen: (root: string) => call<ProjectEntry>('projects.open', { root }),
-  projectsCreate: (root: string, title: string, theme: string) =>
-    call<ProjectEntry>('projects.create', { root, title, theme }),
+  projectsCreate: (root: string, title: string, theme: string, template: string) =>
+    call<ProjectEntry>('projects.create', { root, title, theme, template }),
 
   configGet: () => call<SiteConfig>('config.get'),
   configSave: (config: SiteConfig) => call('config.save', { config }),
@@ -209,8 +224,9 @@ export const api = {
 
   postsList: (query = '', drafts = true) => call<PostSummary[]>('posts.list', { query, drafts }),
   postsGet: (path: string) => call<{ path: string; raw: string; version: string }>('posts.get', { path }),
-  postsCreate: (title: string, kind: string, draft: boolean) =>
-    call<{ path: string }>('posts.create', { title, kind, draft }),
+  postsTemplates: () => call<PostTemplateInfo[]>('posts.templates'),
+  postsCreate: (title: string, kind: string, draft: boolean, template = '') =>
+    call<{ path: string }>('posts.create', { title, kind, draft, template }),
   /** version 是打开文章时的指纹（乐观锁）；传空字符串表示强制覆盖。返回落盘后的新版本指纹 */
   postsSave: (path: string, raw: string, version: string) =>
     call<string>('posts.save', { path, raw, version }),
@@ -237,6 +253,11 @@ export const api = {
   pluginsToggle: (name: string, enabled: boolean) => call('plugins.toggle', { name, enabled }),
   pluginsSaveOptions: (name: string, options: Record<string, unknown>) =>
     call('plugins.options.save', { name, options }),
+
+  pluginPresets: () => call<PluginPreset[]>('plugins.presets.list'),
+  pluginPresetSave: (name: string) => call<PluginPreset[]>('plugins.presets.save', { name }),
+  pluginPresetApply: (name: string) => call<PluginPreset[]>('plugins.presets.apply', { name }),
+  pluginPresetDelete: (name: string) => call<PluginPreset[]>('plugins.presets.delete', { name }),
 
   deployTargets: () => call<DeployTarget[]>('deploy.targets'),
   deploySaveConfig: (target: string, values: Record<string, unknown>) =>
