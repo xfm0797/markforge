@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TurndownService from 'turndown'
-import { api, RPCError } from '../api'
+import { api, RPCError, type HistoryEntry } from '../api'
 import { useApp } from '../App'
 
 type Mode = 'split' | 'edit' | 'preview' | 'rich'
@@ -38,6 +38,9 @@ export default function Editor() {
   const [math, setMath] = useState(false)
   const [saving, setSaving] = useState(false)
   const [conflict, setConflict] = useState<null | { error: string; current: string }>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [history, setHistory] = useState<HistoryEntry[]>([])
   const taRef = useRef<HTMLTextAreaElement>(null)
   const richRef = useRef<HTMLDivElement>(null)
   const turndown = useMemo(() => new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' }), [])
@@ -126,6 +129,35 @@ export default function Editor() {
       toast('已加载磁盘上的最新版本')
     }).catch((e) => toast((e as Error).message, 'error'))
   }, [path, toast])
+
+  const openHistory = useCallback(async () => {
+    if (!path) return
+    setHistoryOpen(true)
+    setHistoryLoading(true)
+    try {
+      setHistory(await api.postHistory(path))
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [path, toast])
+
+  const restoreVersion = async (h: HistoryEntry) => {
+    if (!window.confirm(`恢复到 ${new Date(h.savedAt).toLocaleString()} 的版本？当前内容会先存入历史。`)) return
+    try {
+      await api.postRestoreVersion(path, h.id)
+      const res = await api.postsGet(path)
+      versionRef.current = res.version ?? ''
+      setRaw(res.raw)
+      setDirty(false)
+      setConflict(null)
+      setHistoryOpen(false)
+      toast('已恢复历史版本')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
 
   // 富文本模式：内容同步
   useEffect(() => {
@@ -218,7 +250,7 @@ export default function Editor() {
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       {/* 顶栏 */}
       <header className="flex flex-wrap items-center gap-2 border-b border-ink-800 px-4 py-2.5">
         <button className="btn-ghost" onClick={() => navigate('posts')} title="返回">
@@ -245,6 +277,9 @@ export default function Editor() {
           ))}
         </div>
         <span className="text-[11px] text-ink-500">{words} 字</span>
+        <button className="btn-ghost" onClick={() => void openHistory()} title="查看并恢复历史版本">
+          历史
+        </button>
         <button
           className={`btn-outline ${draft ? '!bg-amber-500/15 !border-amber-600/50 !text-amber-400' : ''}`}
           onClick={() => { setRaw(setDraftFlag(raw, !draft)); setDirty(true) }}
@@ -339,8 +374,45 @@ ${math ? '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.1
           </div>
         )}
       </div>
+
+      {/* 版本历史：每次覆盖保存前的快照，可回滚 */}
+      {historyOpen && (
+        <div className="absolute inset-y-0 right-0 z-20 flex w-80 max-w-full flex-col border-l border-ink-700 bg-ink-900 shadow-xl">
+          <div className="flex items-center justify-between border-b border-ink-800 px-4 py-3">
+            <h2 className="text-sm font-medium">版本历史</h2>
+            <button className="btn-ghost" onClick={() => setHistoryOpen(false)}>关闭</button>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3">
+            {historyLoading && <p className="text-xs text-ink-500">加载中…</p>}
+            {!historyLoading && history.length === 0 && (
+              <p className="text-xs text-ink-500">还没有历史版本。每次覆盖保存前会自动留存。</p>
+            )}
+            <ul className="space-y-2">
+              {history.map((h) => (
+                <li key={h.id} className="rounded-lg border border-ink-800 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-ink-200">{new Date(h.savedAt).toLocaleString()}</span>
+                    <button className="btn-outline !px-2 !py-1 !text-[11px]" onClick={() => void restoreVersion(h)}>
+                      恢复
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-ink-500">
+                    {formatSize(h.size)} · 版本 {h.version.slice(0, 8)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
     </div>
   )
+}
+
+function formatSize(n: number): string {
+  if (n < 1024) return `${n} B`
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`
+  return `${(n / 1024 / 1024).toFixed(1)} MB`
 }
 
 function ToolButton({ label, onClick, title, bold, italic, mono }: {

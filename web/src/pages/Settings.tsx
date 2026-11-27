@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type SiteConfig } from '../api'
+import { api, type SiteConfig, type ImportReport } from '../api'
 import { useApp } from '../App'
 
 export default function Settings() {
@@ -8,6 +8,10 @@ export default function Settings() {
   const [raw, setRaw] = useState('')
   const [tab, setTab] = useState<'form' | 'raw'>('form')
   const [saving, setSaving] = useState(false)
+  const [importSrc, setImportSrc] = useState('')
+  const [importKind, setImportKind] = useState('auto')
+  const [importing, setImporting] = useState(false)
+  const [importReport, setImportReport] = useState<ImportReport | null>(null)
 
   useEffect(() => {
     api.configGet().then(setCfg).catch((e) => toast((e as Error).message, 'error'))
@@ -48,6 +52,20 @@ export default function Settings() {
   if (!cfg) return <div className="p-6 text-sm text-ink-500">加载中…</div>
 
   const upd = (patch: Partial<SiteConfig>) => setCfg({ ...cfg, ...patch })
+
+  const runImport = async (dry: boolean) => {
+    setImporting(true)
+    try {
+      const rep = await api.importRun(importSrc.trim(), importKind, dry)
+      setImportReport(rep)
+      toast(dry ? `预演完成：可导入 ${rep.imported} 篇` : `已导入 ${rep.imported} 篇文章`)
+      if (!dry) window.dispatchEvent(new Event('mf-posts-changed'))
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setImporting(false)
+    }
+  }
 
   return (
     <div className="h-full overflow-y-auto p-6">
@@ -136,6 +154,47 @@ export default function Settings() {
                 ＋ 添加菜单项
               </button>
             </div>
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-sm font-semibold">从 Hexo / Hugo 导入</h2>
+            <p className="mt-1 text-[11px] text-ink-500">
+              把已有站点的 Markdown 与静态资源复制进当前项目。同名文件会跳过，不覆盖现有内容；TOML front-matter 暂不支持。
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <input
+                className="input min-w-60 flex-1"
+                placeholder="源站点目录，如 /Users/me/old-blog"
+                value={importSrc}
+                onChange={(e) => setImportSrc(e.target.value)}
+              />
+              <select className="input max-w-32" value={importKind} onChange={(e) => setImportKind(e.target.value)}>
+                <option value="auto">自动识别</option>
+                <option value="hexo">Hexo</option>
+                <option value="hugo">Hugo</option>
+              </select>
+              <button className="btn-outline" disabled={importing || !importSrc.trim()} onClick={() => void runImport(true)}>
+                预演
+              </button>
+              <button className="btn-primary" disabled={importing || !importSrc.trim()} onClick={() => void runImport(false)}>
+                {importing ? '导入中…' : '开始导入'}
+              </button>
+            </div>
+            {importReport && (
+              <div className="mt-3 rounded-lg border border-ink-800 p-3 text-xs">
+                <p>
+                  识别为 {importReport.kind}：导入文章 {importReport.imported}，资源 {importReport.assets}，跳过 {importReport.skipped}
+                </p>
+                {importReport.warnings.length > 0 && (
+                  <ul className="mt-2 space-y-1 text-[11px] text-amber-400">
+                    {importReport.warnings.slice(0, 8).map((w, i) => (
+                      <li key={i}>• {w}</li>
+                    ))}
+                    {importReport.warnings.length > 8 && <li>• 其余 {importReport.warnings.length - 8} 条见日志</li>}
+                  </ul>
+                )}
+              </div>
+            )}
           </section>
 
           <button className="btn-primary" onClick={saveForm} disabled={saving}>

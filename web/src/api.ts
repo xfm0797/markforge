@@ -117,6 +117,31 @@ export interface PostSummary {
   cover: string
 }
 
+export interface TrashEntry {
+  id: string
+  originalPath: string
+  title: string
+  deletedAt: string
+  size: number
+}
+
+export interface HistoryEntry {
+  id: string
+  savedAt: string
+  size: number
+  version: string
+}
+
+export interface ImportReport {
+  kind: string
+  source: string
+  imported: number
+  skipped: number
+  assets: number
+  files: string[]
+  warnings: string[]
+}
+
 export interface ThemeField {
   key: string; label: string; type: string
   default: unknown; help?: string
@@ -198,6 +223,18 @@ export const api = {
     call<string>('posts.save', { path, raw, version }),
   postsDelete: (path: string) => call('posts.delete', { path }),
 
+  // 回收站：删除进入回收站，可恢复或彻底删除
+  trashList: () => call<TrashEntry[]>('posts.trash'),
+  trashRestore: (id: string) => call<string>('posts.trash.restore', { id }),
+  trashPurge: (id: string) => call('posts.trash.purge', { id }),
+
+  // 版本历史：每次覆盖保存前留下的旧版本
+  postHistory: (path: string) => call<HistoryEntry[]>('posts.history', { path }),
+  postVersion: (path: string, id: string) =>
+    call<{ path: string; id: string; savedAt: string; raw: string; version: string }>('posts.history.get', { path, id }),
+  postRestoreVersion: (path: string, id: string) =>
+    call<string>('posts.history.restore', { path, id }),
+
   uploadMedia: (dataURL: string, filename: string) =>
     call<{ url: string }>('media.upload', { dataURL, filename }),
   renderPreview: (raw: string) =>
@@ -226,4 +263,7 @@ export const api = {
   deployAuthSet: (target: string, token: string) => call('deploy.auth.set', { target, token }),
   deployAuthRemove: (target: string) => call('deploy.auth.remove', { target }),
   deployRun: (target: string) => call<{ url: string; duration: number; logs: string[] }>('deploy.run', { target }),
+
+  importRun: (source: string, kind: string, dryRun: boolean) =>
+    call<ImportReport>('import.run', { source, kind, dryRun }),
 }

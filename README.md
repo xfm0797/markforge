@@ -15,12 +15,13 @@
 
 ## 功能总览
 
-- **Markdown 写作**：CommonMark + GFM（表格 / 任务列表 / 删除线 / 脚注）、front-matter 规范化解析、代码高亮（chroma，构建期内联样式）、KaTeX 数学公式、图片粘贴上传（魔数校验、同名自动去重、文件名清理）、草稿/发布状态、全文搜索、**分屏实时预览**（与正式构建同一渲染管线）与**富文本（WYSIWYG）模式**；保存带乐观锁（外部改动检测 + 冲突裁决）、3 秒自动保存
+- **Markdown 写作**：CommonMark + GFM（表格 / 任务列表 / 删除线 / 脚注）、front-matter 规范化解析、代码高亮（chroma，构建期内联样式）、KaTeX 数学公式、图片粘贴上传（魔数校验、同名自动去重、文件名清理）、草稿/发布状态、全文搜索、**分屏实时预览**（与正式构建同一渲染管线）与**富文本（WYSIWYG）模式**；保存带乐观锁（外部改动检测 + 冲突裁决）、3 秒自动保存、删除进回收站（可恢复）、每次覆盖前的版本快照（可回滚）
 - **主题系统**：主题即模板文件夹（`theme.yaml` + `layouts/` + `assets/`），`theme.yaml` 声明的配置项自动生成 GUI 表单，支持热加载、校验与内容指纹缓存；内置 `paper`（卡片式/深色切换/目录）与 `minimal`（零 JS/单栏文字排版）两个主题
 - **插件系统**：内置 Go 插件（toc / reading-time / sitemap / rss / external-links / shortcodes）+ **进程外插件**（JSON-RPC over stdio，任意语言、可热重载、崩溃隔离），支持 `beforeBuild` / `transformHTML` / `afterBuild` 钩子与自定义短代码
 - **一键部署**：GitHub Pages（Git Data API）、Cloudflare Pages（Direct Upload 5 步协议）、Netlify（Deploy API）、Vercel（Deployments API）；Token 存入系统凭据库（Windows Credential Manager / macOS Keychain / Secret Service），不可用时降级为 AES-256-GCM 加密文件；部署日志实时可见
 - **本地开发**：net/http 静态服务 + fsnotify 递归监听 + 增量构建 + WebSocket 热重载（构建失败以浮层提示、保留上次可用产物）、草稿模式（草稿仅本地可见，生产构建自动排除）
 - **配置**：`config.yaml` 是唯一事实来源，GUI 表单 / YAML 原文编辑双向同步，修改即触发增量重建
+- **迁移与多项目**：Hexo / Hugo 内容一键导入（Markdown + 静态资源，同名跳过、不覆盖）；最近项目持久化，无参数启动优先回到上次的站点
 
 ---
 

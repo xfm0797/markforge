@@ -14,6 +14,7 @@ import (
 
 	"github.com/markforge/markforge/internal/app"
 	"github.com/markforge/markforge/internal/config"
+	"github.com/markforge/markforge/internal/importer"
 )
 
 // Server 是 RPC 路由器。
@@ -222,6 +223,56 @@ func (s *Server) register() {
 		}
 		return nil, a.DeletePost(v.Path)
 	})
+	// ---- 回收站 ----
+	s.reg("posts.trash", func(_ json.RawMessage) (any, error) { return a.Trash() })
+	s.reg("posts.trash.restore", func(p json.RawMessage) (any, error) {
+		var v struct {
+			ID string `json:"id"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.RestoreTrash(v.ID)
+	})
+	s.reg("posts.trash.purge", func(p json.RawMessage) (any, error) {
+		var v struct {
+			ID string `json:"id"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return nil, a.PurgeTrash(v.ID)
+	})
+	// ---- 版本历史 ----
+	s.reg("posts.history", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Path string `json:"path"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.PostHistory(v.Path)
+	})
+	s.reg("posts.history.get", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Path string `json:"path"`
+			ID   string `json:"id"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.GetPostVersion(v.Path, v.ID)
+	})
+	s.reg("posts.history.restore", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Path string `json:"path"`
+			ID   string `json:"id"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.RestorePostVersion(v.Path, v.ID)
+	})
 	s.reg("media.upload", func(p json.RawMessage) (any, error) {
 		var v struct {
 			DataURL  string `json:"dataURL"`
@@ -369,6 +420,26 @@ func (s *Server) register() {
 			return nil, fmt.Errorf("缺少部署平台")
 		}
 		return a.RunDeploy(v.Target)
+	})
+	// ---- 迁移导入 ----
+	s.reg("import.run", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Source string `json:"source"`
+			Kind   string `json:"kind"`
+			DryRun bool   `json:"dryRun"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		cfg := a.Config()
+		return importer.Run(importer.Options{
+			Source:     v.Source,
+			Root:       a.Root(),
+			ContentDir: cfg.Build.ContentDir,
+			StaticDir:  cfg.Build.StaticDir,
+			Kind:       v.Kind,
+			DryRun:     v.DryRun,
+		})
 	})
 }
 

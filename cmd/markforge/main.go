@@ -43,6 +43,10 @@ func main() {
 		cmdDeploy(args[1:])
 	case "theme":
 		cmdTheme(args[1:])
+	case "import":
+		cmdImport(args[1:])
+	case "projects":
+		cmdProjects(args[1:])
 	case "version", "-v", "--version":
 		fmt.Printf("MarkForge %s\n", app.Version)
 	case "help", "-h", "--help":
@@ -70,6 +74,8 @@ func printHelp() {
   markforge deploy [--target x] 构建并部署（github|cloudflare|netlify|vercel）
   markforge theme list          列出可用主题（含校验警告）
   markforge theme new <名称>     复制内置主题为可修改的副本（--from 指定起点）
+  markforge import --from hexo <源目录>  迁移 Hexo/Hugo 站点内容
+  markforge projects            列出最近打开的项目
   markforge version             版本信息
 
 示例:
@@ -91,6 +97,13 @@ func runApp(args []string) {
 
 	root := findProjectRoot(*project)
 	if root == "" {
+		// 没有显式指定且当前目录无项目时，优先打开最近项目。
+		root = mostRecentProject()
+		if root != "" {
+			fmt.Printf("打开最近项目 %s…\n", root)
+		}
+	}
+	if root == "" {
 		// 交互缺省：在用户目录创建默认项目
 		home, _ := os.UserHomeDir()
 		root = filepath.Join(home, ".markforge", "site")
@@ -102,6 +115,7 @@ func runApp(args []string) {
 		os.Exit(1)
 	}
 	defer a.Close()
+	touchRecent(root, a.Config().Site.Title)
 
 	token := app.RandomToken()
 	control := newControl(a, token)

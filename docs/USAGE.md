@@ -45,9 +45,11 @@ GOOS=windows GOARCH=amd64 go build -o markforge.exe ./cmd/markforge
 | `markforge deploy [--target x]` | 构建并部署；Token 可用环境变量 `MARKFORGE_DEPLOY_TOKEN` 注入（CI 场景） |
 | `markforge theme list` | 列出可用主题（内置 + 项目），并显示校验警告 |
 | `markforge theme new <名称> [--from paper]` | 复制一份主题到项目 `themes/<名称>`，作为可修改的起点 |
+| `markforge import --from hexo\|hugo <源目录> [--dry-run]` | 迁移已有站点的 Markdown 与静态资源（同名跳过，不覆盖） |
+| `markforge projects` | 列出最近打开的项目 |
 | `markforge version` | 版本 |
 
-项目定位顺序：`--project` 参数 → 环境变量 `MARKFORGE_PROJECT` → 当前目录向上查找 `config.yaml` → 默认新建 `~/.markforge/site`。
+项目定位顺序：`--project` 参数 → 环境变量 `MARKFORGE_PROJECT` → 当前目录向上查找 `config.yaml` → 最近打开的项目 → 默认新建 `~/.markforge/site`。
 
 ## 4. 内容组织
 

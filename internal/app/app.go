@@ -444,10 +444,13 @@ func (a *App) SavePost(sourcePath, raw string, expectedVersion string) (string, 
 		return "", err
 	}
 	// 乐观锁检查放在写盘之前：磁盘上没有这个文件（新建保存）时视作通过。
-	if expectedVersion != "" {
-		if cur, err := os.ReadFile(full); err == nil && contentVersion(cur) != expectedVersion {
+	// 同时保留旧内容，成功后作为历史快照写入 .markforge/history。
+	var prev []byte
+	if cur, err := os.ReadFile(full); err == nil {
+		if expectedVersion != "" && contentVersion(cur) != expectedVersion {
 			return "", &ConflictError{Path: sourcePath, Current: contentVersion(cur)}
 		}
+		prev = cur
 	}
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		return "", err
@@ -469,6 +472,9 @@ func (a *App) SavePost(sourcePath, raw string, expectedVersion string) (string, 
 	}
 	if err := os.Rename(tmpName, full); err != nil {
 		return "", err
+	}
+	if len(prev) > 0 && !bytes.Equal(prev, []byte(raw)) {
+		a.snapshotBeforeSave(sourcePath, prev)
 	}
 	a.invalidatePosts()
 	a.Logger("info", "已保存 "+sourcePath)
@@ -575,16 +581,17 @@ func buildNewFrontMatter(title string, now time.Time, draft bool) (string, error
 }
 
 // DeletePost 删除文章（限制在 content 目录内）。
+// 删除是可撤销的：文件被移入 .markforge/trash，可由 RestoreTrash 恢复。
 func (a *App) DeletePost(sourcePath string) error {
 	full, err := a.safeContentPath(sourcePath)
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(full); err != nil {
+	if err := a.moveToTrash(sourcePath, full); err != nil {
 		return err
 	}
 	a.invalidatePosts()
-	a.Logger("info", "已删除 "+sourcePath)
+	a.Logger("info", "已移入回收站 "+sourcePath)
 	a.emit(Event{Type: "posts.changed"})
 	return nil
 }
