@@ -342,6 +342,7 @@ func (s *Server) register() {
 
 	// ---- 构建 / 预览 ----
 	s.reg("build.run", func(_ json.RawMessage) (any, error) { return a.Build() })
+	s.reg("site.audit", func(_ json.RawMessage) (any, error) { return a.SiteAudit() })
 	s.reg("server.start", func(p json.RawMessage) (any, error) {
 		var v struct {
 			Drafts bool `json:"drafts"`
@@ -473,6 +474,7 @@ func (s *Server) register() {
 		}
 		return nil, a.RemoveDeployToken(v.Target)
 	})
+	s.reg("deploy.history", func(_ json.RawMessage) (any, error) { return a.DeployHistory(), nil })
 	s.reg("deploy.run", func(p json.RawMessage) (any, error) {
 		var v struct {
 			Target string `json:"target"`

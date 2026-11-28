@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, onEvent, type DeployTarget } from '../api'
+import { api, onEvent, type DeployTarget, type DeployHistoryEntry, type SiteAuditResult } from '../api'
 import { useApp } from '../App'
 
 export default function Deploy() {
@@ -11,6 +11,9 @@ export default function Deploy() {
   const [running, setRunning] = useState<string | null>(null)
   const [logs, setLogs] = useState<string[]>([])
   const [lastURL, setLastURL] = useState('')
+  const [audit, setAudit] = useState<SiteAuditResult | null>(null)
+  const [auditBusy, setAuditBusy] = useState(false)
+  const [history, setHistory] = useState<DeployHistoryEntry[]>([])
   const logRef = useRef<HTMLDivElement>(null)
 
   const load = () => {
@@ -23,6 +26,21 @@ export default function Deploy() {
   }
   useEffect(load, [toast])
 
+  const refreshAudit = async () => {
+    setAuditBusy(true)
+    try {
+      setAudit(await api.siteAudit())
+    } catch {
+      // 体检失败不阻塞部署页本身
+    } finally {
+      setAuditBusy(false)
+    }
+  }
+  const refreshHistory = () => {
+    api.deployHistory().then(setHistory).catch(() => {})
+  }
+  useEffect(() => { refreshAudit(); refreshHistory() }, [])
+
   useEffect(() => {
     const off = onEvent((type, payload) => {
       if (type === 'deploy.log') {
@@ -33,10 +51,12 @@ export default function Deploy() {
         setRunning(null)
         const r = payload as { url: string }
         setLastURL(r.url)
+        refreshHistory()
         toast('部署完成 🎉')
       }
       if (type === 'deploy.error') {
         setRunning(null)
+        refreshHistory()
         toast((payload as { error: string }).error, 'error')
       }
     })
@@ -94,6 +114,7 @@ export default function Deploy() {
       toast((e as Error).message, 'error')
     } finally {
       setRunning(null)
+      refreshHistory()
     }
   }
 
@@ -102,12 +123,59 @@ export default function Deploy() {
     await api.buildRun()
   }
 
+  const blocked = (audit?.stats.errors ?? 0) > 0
+  const targetLabel = (name: string) => targets.find((t) => t.name === name)?.label ?? name
+
   return (
     <div className="h-full overflow-y-auto p-6">
       <h1 className="text-lg font-semibold tracking-tight">部署</h1>
       <p className="mt-1 text-xs text-ink-500">
         部署 = 生产构建（自动排除草稿）→ 上传平台 → 返回预览链接。Token 保存在系统凭据库，不写入配置文件。
       </p>
+
+      {/* 发布前体检 */}
+      <section className="card mt-5 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold">发布前体检</h2>
+            <p className="mt-1 text-xs text-ink-400">
+              {audit
+                ? `质量分 ${audit.score} · 错误 ${audit.stats.errors} · 警告 ${audit.stats.warnings} · 检查 ${audit.stats.linksChecked} 个链接 / ${audit.stats.imagesChecked} 张图片`
+                : '正在检查站点内容…'}
+            </p>
+          </div>
+          <button className="btn-ghost !text-xs" onClick={refreshAudit} disabled={auditBusy}>
+            {auditBusy ? '检查中…' : '重新体检'}
+          </button>
+        </div>
+
+        {audit && blocked && (
+          <div className="mt-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+            <p className="text-xs text-red-300">存在 {audit.stats.errors} 个错误，修复后才能部署：</p>
+            <ul className="mt-1 space-y-0.5">
+              {audit.issues.filter((i) => i.level === 'error').slice(0, 3).map((is, i) => (
+                <li key={i} className="truncate text-[11px] text-red-300/80">· {is.message}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {audit && !blocked && audit.issues.length > 0 && (
+          <ul className="mt-3 space-y-0.5">
+            {audit.issues.slice(0, 3).map((is, i) => (
+              <li key={i} className="flex items-center gap-2 text-[11px]">
+                <span className={`badge shrink-0 ${is.level === 'warning' ? 'bg-amber-500/15 text-amber-400' : 'bg-ink-800 text-ink-400'}`}>
+                  {is.level === 'warning' ? '警告' : '提示'}
+                </span>
+                <span className="truncate text-ink-300">{is.message}</span>
+              </li>
+            ))}
+            {audit.issues.length > 3 && <li className="text-[11px] text-ink-500">还有 {audit.issues.length - 3} 条…</li>}
+          </ul>
+        )}
+        {audit && audit.issues.length === 0 && (
+          <p className="mt-3 text-xs text-emerald-400">体检通过，可以部署。</p>
+        )}
+      </section>
 
       <div className="mt-5 grid gap-3 lg:grid-cols-2">
         {targets.map((t) => (
@@ -170,11 +238,13 @@ export default function Deploy() {
               <button
                 className="btn-primary !py-1.5 !text-xs"
                 onClick={() => deploy(t)}
-                disabled={running != null || building}
+                disabled={running != null || building || blocked}
+                title={blocked ? '请先修复发布前体检中的错误' : undefined}
               >
                 {running === t.name ? '部署中…' : `部署到 ${t.label}`}
               </button>
-              {t.name === 'github' && !t.tokenSet && (
+              {blocked && <span className="text-[11px] text-red-400">体检未通过</span>}
+              {!blocked && t.name === 'github' && !t.tokenSet && (
                 <span className="text-[11px] text-ink-500">需要 repo 权限的 Personal Access Token</span>
               )}
             </div>
@@ -199,6 +269,39 @@ export default function Deploy() {
               <div key={i} className={l.startsWith('[error]') ? 'text-red-400' : l.startsWith('[warn]') ? 'text-amber-400' : ''}>{l}</div>
             ))}
         </div>
+      </section>
+
+      {/* 部署历史 */}
+      <section className="card mt-5 p-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold">部署历史</h2>
+          <span className="text-[11px] text-ink-500">最近 {history.length} 次</span>
+        </div>
+        {history.length === 0 ? (
+          <p className="mt-3 text-xs text-ink-500">还没有部署记录。完成一次部署后会记录在这里。</p>
+        ) : (
+          <ul className="mt-2 divide-y divide-ink-800">
+            {history.map((h) => (
+              <li key={h.id} className="flex flex-wrap items-center gap-3 py-2 text-xs">
+                <span className={`badge ${h.success ? 'bg-emerald-500/15 text-emerald-400' : 'bg-red-500/15 text-red-400'}`}>
+                  {h.success ? '成功' : '失败'}
+                </span>
+                <span className="font-medium text-ink-200">{targetLabel(h.target)}</span>
+                <span className="text-ink-500">{h.time}</span>
+                <span className="text-ink-500">
+                  {h.duration >= 1000 ? `${(h.duration / 1000).toFixed(1)} s` : `${h.duration} ms`}
+                </span>
+                {h.success && h.url ? (
+                  <a className="ml-auto text-blue-400 hover:text-blue-300" href={h.url} target="_blank" rel="noreferrer">
+                    打开 ↗
+                  </a>
+                ) : (
+                  <span className="ml-auto max-w-[45%] truncate text-red-400/80" title={h.message}>{h.message}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
     </div>
   )

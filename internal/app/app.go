@@ -1123,7 +1123,15 @@ func (a *App) RemoveDeployToken(target string) error {
 }
 
 // RunDeploy 构建并部署到目标平台，返回结果与日志。
+// 无论成功失败都会写入部署历史，便于在部署页回看最近一次发布。
 func (a *App) RunDeploy(target string) (*deploy.Result, error) {
+	start := time.Now()
+	res, err := a.runDeploy(target)
+	a.recordDeploy(target, res, err, time.Since(start))
+	return res, err
+}
+
+func (a *App) runDeploy(target string) (*deploy.Result, error) {
 	d, err := deploy.Get(target)
 	if err != nil {
 		return nil, err

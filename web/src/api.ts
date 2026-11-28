@@ -180,6 +180,31 @@ export interface DeployTarget {
   active: boolean
 }
 
+export interface AuditIssue {
+  level: 'error' | 'warning' | 'info'
+  code: string
+  message: string
+  path?: string
+}
+
+export interface AuditStats {
+  posts: number; pages: number; drafts: number; words: number
+  errors: number; warnings: number; infos: number
+  linksChecked: number; imagesChecked: number
+}
+
+export interface SiteAuditResult {
+  score: number
+  issues: AuditIssue[]
+  stats: AuditStats
+  checkedAt: string
+}
+
+export interface DeployHistoryEntry {
+  id: string; target: string; time: string; success: boolean
+  duration: number; url: string; files: number; bytes: number; message: string
+}
+
 export interface BuildResult {
   posts: number; pages: number; files: number
   duration: number; cacheHits: number
@@ -244,6 +269,7 @@ export const api = {
   themeAssetURL: (rel: string) => '/api/theme/' + rel + '?token=' + encodeURIComponent(token()),
 
   buildRun: () => call<BuildResult>('build.run'),
+  siteAudit: () => call<SiteAuditResult>('site.audit'),
   serverStart: (drafts: boolean) => call<ServerStatus>('server.start', { drafts }),
   serverStop: () => call('server.stop'),
   serverStatus: () => call<ServerStatus | null>('server.status'),
@@ -269,4 +295,5 @@ export const api = {
   deployAuthSet: (target: string, token: string) => call('deploy.auth.set', { target, token }),
   deployAuthRemove: (target: string) => call('deploy.auth.remove', { target }),
   deployRun: (target: string) => call<{ url: string; duration: number; logs: string[] }>('deploy.run', { target }),
+  deployHistory: () => call<DeployHistoryEntry[]>('deploy.history'),
 }
