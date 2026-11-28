@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { api, type PostSummary } from '../api'
+import { api, type PostSummary, type PostTemplate } from '../api'
 import { useApp } from '../App'
 
 export default function Posts() {
@@ -9,7 +9,16 @@ export default function Posts() {
   const [showDrafts, setShowDrafts] = useState(true)
   const [creating, setCreating] = useState(false)
   const [newTitle, setNewTitle] = useState('')
+  const [templates, setTemplates] = useState<PostTemplate[]>([])
+  const [template, setTemplate] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    const loadTemplates = () => api.postTemplates().then(setTemplates).catch(() => {})
+    loadTemplates()
+    window.addEventListener('mf-templates-changed', loadTemplates)
+    return () => window.removeEventListener('mf-templates-changed', loadTemplates)
+  }, [])
 
   const load = useCallback(() => {
     api.postsList(query, showDrafts).then(setPosts).catch((e) => toast((e as Error).message, 'error'))
@@ -26,9 +35,9 @@ export default function Posts() {
     if (!newTitle.trim()) return
     setCreating(true)
     try {
-      const res = await api.postsCreate(newTitle.trim(), kind, false)
+      const rel = await api.postsCreate(newTitle.trim(), kind, false, kind === 'post' ? template : '')
       setNewTitle('')
-      navigate('editor', { path: res.path })
+      navigate('editor', { path: rel })
     } catch (e) {
       toast((e as Error).message, 'error')
     } finally {
@@ -89,6 +98,17 @@ export default function Posts() {
               onChange={(e) => setNewTitle(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && create('post')}
             />
+            <select
+              className="input max-w-36"
+              value={template}
+              onChange={(e) => setTemplate(e.target.value)}
+              title="新建文章时套用的正文模板"
+            >
+              <option value="">默认模板</option>
+              {templates.map((t) => (
+                <option key={t.name} value={t.name}>{t.displayName}</option>
+              ))}
+            </select>
             <button className="btn-primary" disabled={creating || !newTitle.trim()} onClick={() => create('post')}>
               创建文章
             </button>

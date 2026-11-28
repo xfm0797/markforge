@@ -106,7 +106,7 @@ func TestUploadMediaSniff(t *testing.T) {
 	cases := map[string][]byte{
 		"ok.gif":  []byte("GIF89a\x01\x00\x01\x00"),
 		"ok.svg":  []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"),
-		"ok.webp": append(append([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), 0, 0, 0, 0)),
+		"ok.webp": append([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), 0, 0, 0, 0),
 	}
 	for name, body := range cases {
 		if _, err := a.UploadMedia("data:image/xxx;base64,"+base64.StdEncoding.EncodeToString(body), name); err != nil {

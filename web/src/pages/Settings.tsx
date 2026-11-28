@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type SiteConfig } from '../api'
+import { api, type PostTemplate, type SiteConfig } from '../api'
 import { useApp } from '../App'
 
 export default function Settings() {
@@ -8,6 +8,20 @@ export default function Settings() {
   const [raw, setRaw] = useState('')
   const [tab, setTab] = useState<'form' | 'raw'>('form')
   const [saving, setSaving] = useState(false)
+
+  // 文章模板管理
+  const [tpls, setTpls] = useState<PostTemplate[]>([])
+  const [tplName, setTplName] = useState('')
+  const [tplContent, setTplContent] = useState('')
+  const [tplBuiltin, setTplBuiltin] = useState(false)
+  const [tplSaving, setTplSaving] = useState(false)
+
+  useEffect(() => {
+    const load = () => api.postTemplates().then(setTpls).catch(() => {})
+    load()
+    window.addEventListener('mf-templates-changed', load)
+    return () => window.removeEventListener('mf-templates-changed', load)
+  }, [])
 
   useEffect(() => {
     api.configGet().then(setCfg).catch((e) => toast((e as Error).message, 'error'))
@@ -42,6 +56,68 @@ export default function Settings() {
       toast((e as Error).message, 'error')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const editTemplate = async (t: PostTemplate) => {
+    try {
+      const full = await api.postTemplateGet(t.name)
+      setTplName(full.name)
+      setTplContent(full.content ?? '')
+      setTplBuiltin(full.builtin)
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
+  const newTemplate = () => {
+    setTplName('')
+    setTplContent('')
+    setTplBuiltin(false)
+  }
+
+  const saveTemplate = async () => {
+    if (!tplName.trim()) {
+      toast('请填写模板名（同时作为文件名）', 'error')
+      return
+    }
+    setTplSaving(true)
+    try {
+      await api.postTemplateSave(tplName.trim(), tplContent)
+      toast('模板已保存')
+      setTplBuiltin(false)
+      setTpls(await api.postTemplates())
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setTplSaving(false)
+    }
+  }
+
+  const saveTemplateAs = async () => {
+    const name = window.prompt('另存为自定义模板，输入名称（小写字母、数字、- 或 _）', 'my-template')
+    if (!name) return
+    try {
+      await api.postTemplateSave(name, tplContent)
+      toast(`已另存为 ${name}`)
+      setTplName(name)
+      setTplBuiltin(false)
+      setTpls(await api.postTemplates())
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
+  const deleteTemplate = async () => {
+    if (tplBuiltin) return
+    if (!window.confirm(`删除模板「${tplName}」？`)) return
+    try {
+      await api.postTemplateDelete(tplName)
+      toast('模板已删除')
+      newTemplate()
+      setTpls(await api.postTemplates())
+    } catch (e) {
+      toast((e as Error).message, 'error')
     }
   }
 
@@ -135,6 +211,72 @@ export default function Settings() {
               <button className="btn-outline !text-xs" onClick={() => upd({ menus: [...cfg.menus, { name: '新菜单', url: '/', weight: cfg.menus.length + 1 }] })}>
                 ＋ 添加菜单项
               </button>
+            </div>
+          </section>
+
+          <section className="card p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold">文章模板</h2>
+                <p className="mt-1 text-xs text-ink-500">
+                  新建文章时可套用。正文支持占位符 {'{{title}}'}、{'{{date}}'}、{'{{datetime}}'}、{'{{draft}}'}；front-matter 仍由应用生成。
+                </p>
+              </div>
+              <button className="btn-outline !text-xs" onClick={newTemplate}>＋ 新建模板</button>
+            </div>
+            <div className="mt-4 grid gap-4 md:grid-cols-[220px,1fr]">
+              <ul className="max-h-72 space-y-1 overflow-y-auto rounded-lg border border-ink-800 p-1">
+                {tpls.map((t) => (
+                  <li key={t.name}>
+                    <button
+                      className={`w-full rounded-md px-2.5 py-1.5 text-left text-xs transition ${
+                        tplName === t.name ? 'bg-ink-700 text-ink-100' : 'text-ink-400 hover:bg-ink-800 hover:text-ink-200'
+                      }`}
+                      onClick={() => void editTemplate(t)}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <span className="truncate">{t.displayName}</span>
+                        {t.builtin
+                          ? <span className="badge ml-auto bg-ink-800 text-ink-400">内置</span>
+                          : <span className="badge ml-auto bg-emerald-500/15 text-emerald-400">自定义</span>}
+                      </span>
+                      <span className="mt-0.5 block truncate font-mono text-[11px] text-ink-500">{t.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <div className="min-w-0">
+                <span className="label">模板名（同时作为文件名）</span>
+                <input
+                  className="input"
+                  value={tplName}
+                  disabled={tplBuiltin}
+                  placeholder="如 my-review"
+                  onChange={(e) => setTplName(e.target.value)}
+                />
+                <span className="label mt-3 block">模板正文</span>
+                <textarea
+                  className="input font-mono !text-[12.5px] leading-relaxed"
+                  rows={8}
+                  spellCheck={false}
+                  readOnly={tplBuiltin}
+                  value={tplContent}
+                  placeholder={tplBuiltin ? '内置模板只读，点击「另存为自定义」后编辑' : '# {{title}}\n\n正文…'}
+                  onChange={(e) => setTplContent(e.target.value)}
+                />
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {tplBuiltin ? (
+                    <button className="btn-outline" onClick={saveTemplateAs}>另存为自定义</button>
+                  ) : (
+                    <button className="btn-primary" onClick={saveTemplate} disabled={tplSaving}>
+                      {tplSaving ? '保存中…' : '保存模板'}
+                    </button>
+                  )}
+                  {tplName && !tplBuiltin && (
+                    <button className="btn-danger" onClick={deleteTemplate}>删除</button>
+                  )}
+                </div>
+              </div>
             </div>
           </section>
 

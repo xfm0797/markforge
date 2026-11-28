@@ -477,8 +477,13 @@ func (a *App) SavePost(sourcePath, raw string, expectedVersion string) (string, 
 	return contentVersion([]byte(raw)), nil
 }
 
-// CreatePost 新建文章，返回文件路径。
+// CreatePost 新建文章（默认模板），返回文件路径。
 func (a *App) CreatePost(title string, kind string, draft bool) (string, error) {
+	return a.CreatePostWithTemplate(title, kind, draft, "")
+}
+
+// CreatePostWithTemplate 新建文章并套用指定正文模板（空字符串表示默认模板）。
+func (a *App) CreatePostWithTemplate(title string, kind string, draft bool, templateName string) (string, error) {
 	a.mu.RLock()
 	cfg := a.cfg.Clone()
 	a.mu.RUnlock()
@@ -512,7 +517,11 @@ func (a *App) CreatePost(title string, kind string, draft bool) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	body := fm + "\n# " + strings.ReplaceAll(title, "\n", " ") + "\n\n"
+	body, err := a.buildPostBody(title, draft, now, templateName)
+	if err != nil {
+		return "", err
+	}
+	body = fm + "\n" + body
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		return "", err
 	}

@@ -193,14 +193,15 @@ func (s *Server) register() {
 	})
 	s.reg("posts.create", func(p json.RawMessage) (any, error) {
 		var v struct {
-			Title string `json:"title"`
-			Kind  string `json:"kind"`
-			Draft bool   `json:"draft"`
+			Title    string `json:"title"`
+			Kind     string `json:"kind"`
+			Draft    bool   `json:"draft"`
+			Template string `json:"template"`
 		}
 		if err := decode(p, &v); err != nil {
 			return nil, err
 		}
-		return a.CreatePost(v.Title, v.Kind, v.Draft)
+		return a.CreatePostWithTemplate(v.Title, v.Kind, v.Draft, v.Template)
 	})
 	s.reg("posts.save", func(p json.RawMessage) (any, error) {
 		var v struct {
@@ -221,6 +222,36 @@ func (s *Server) register() {
 			return nil, err
 		}
 		return nil, a.DeletePost(v.Path)
+	})
+	// ---- 文章模板 ----
+	s.reg("posts.templates", func(_ json.RawMessage) (any, error) { return a.PostTemplates(), nil })
+	s.reg("posts.template.get", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name string `json:"name"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.GetPostTemplate(v.Name)
+	})
+	s.reg("posts.template.save", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name    string `json:"name"`
+			Content string `json:"content"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return nil, a.SavePostTemplate(v.Name, v.Content)
+	})
+	s.reg("posts.template.delete", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name string `json:"name"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return nil, a.DeletePostTemplate(v.Name)
 	})
 	s.reg("media.upload", func(p json.RawMessage) (any, error) {
 		var v struct {
@@ -302,6 +333,37 @@ func (s *Server) register() {
 			return nil, err
 		}
 		return nil, a.SaveThemeParams(v.Params)
+	})
+	// ---- 主题文件（布局编辑） ----
+	s.reg("themes.files", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name string `json:"name"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.ThemeFiles(v.Name)
+	})
+	s.reg("themes.file.get", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name string `json:"name"`
+			Path string `json:"path"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.ReadThemeFile(v.Name, v.Path)
+	})
+	s.reg("themes.file.save", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Name    string `json:"name"`
+			Path    string `json:"path"`
+			Content string `json:"content"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return nil, a.SaveThemeFile(v.Name, v.Path, v.Content)
 	})
 
 	// ---- 插件 ----

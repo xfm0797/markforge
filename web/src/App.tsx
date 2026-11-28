@@ -63,6 +63,9 @@ export default function App() {
         case 'posts.changed':
           window.dispatchEvent(new Event('mf-posts-changed'))
           break
+        case 'templates.changed':
+          window.dispatchEvent(new Event('mf-templates-changed'))
+          break
       }
     })
     return off

@@ -9,7 +9,6 @@ web/node_modules/
 examples/blog/dist/
 examples/blog/.markforge/
 .markforge/
-dist/
 
 # 运行时
 *.log

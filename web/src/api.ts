@@ -131,6 +131,20 @@ export interface ThemeInfo {
   assetList: string[]
 }
 
+export interface ThemeFile {
+  path: string; kind: string; size: number
+}
+
+export interface ThemeFileContent {
+  path: string; content: string
+  builtin: boolean; readOnly: boolean; version: string
+}
+
+export interface PostTemplate {
+  name: string; displayName: string; description: string
+  builtin: boolean; content?: string
+}
+
 export interface PluginOption {
   key: string; label: string; type: string; default: unknown; help?: string
 }
@@ -191,12 +205,17 @@ export const api = {
 
   postsList: (query = '', drafts = true) => call<PostSummary[]>('posts.list', { query, drafts }),
   postsGet: (path: string) => call<{ path: string; raw: string; version: string }>('posts.get', { path }),
-  postsCreate: (title: string, kind: string, draft: boolean) =>
-    call<{ path: string }>('posts.create', { title, kind, draft }),
+  postsCreate: (title: string, kind: string, draft: boolean, template = '') =>
+    call<string>('posts.create', { title, kind, draft, template }),
   /** version 是打开文章时的指纹（乐观锁）；传空字符串表示强制覆盖。返回落盘后的新版本指纹 */
   postsSave: (path: string, raw: string, version: string) =>
     call<string>('posts.save', { path, raw, version }),
   postsDelete: (path: string) => call('posts.delete', { path }),
+
+  postTemplates: () => call<PostTemplate[]>('posts.templates'),
+  postTemplateGet: (name: string) => call<PostTemplate>('posts.template.get', { name }),
+  postTemplateSave: (name: string, content: string) => call('posts.template.save', { name, content }),
+  postTemplateDelete: (name: string) => call('posts.template.delete', { name }),
 
   uploadMedia: (dataURL: string, filename: string) =>
     call<{ url: string }>('media.upload', { dataURL, filename }),
@@ -214,6 +233,10 @@ export const api = {
   themesInstall: (source: string, name: string) => call('themes.install', { source, name }),
   themeParamsGet: () => call<Record<string, unknown>>('themes.params.get'),
   themeParamsSave: (params: Record<string, unknown>) => call('themes.params.save', { params }),
+  themesFiles: (name: string) => call<ThemeFile[]>('themes.files', { name }),
+  themeFileGet: (name: string, path: string) => call<ThemeFileContent>('themes.file.get', { name, path }),
+  themeFileSave: (name: string, path: string, content: string) =>
+    call('themes.file.save', { name, path, content }),
 
   pluginsList: () => call<PluginInfo[]>('plugins.list'),
   pluginsToggle: (name: string, enabled: boolean) => call('plugins.toggle', { name, enabled }),
