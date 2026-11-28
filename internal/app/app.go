@@ -449,6 +449,10 @@ func (a *App) SavePost(sourcePath, raw string, expectedVersion string) (string, 
 			return "", &ConflictError{Path: sourcePath, Current: contentVersion(cur)}
 		}
 	}
+	// 历史快照：内容确实变化时保留旧版本（自动保存不会产生重复快照）。
+	if old, err := os.ReadFile(full); err == nil && string(old) != raw {
+		a.backupPostHistory(sourcePath, old)
+	}
 	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 		return "", err
 	}
@@ -583,18 +587,19 @@ func buildNewFrontMatter(title string, now time.Time, draft bool) (string, error
 	return "---\n" + string(data) + "---\n", nil
 }
 
-// DeletePost 删除文章（限制在 content 目录内）。
+// DeletePost 删除文章（移入回收站，可在「回收站」中恢复）。
 func (a *App) DeletePost(sourcePath string) error {
 	full, err := a.safeContentPath(sourcePath)
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(full); err != nil {
+	if err := a.moveToTrash(sourcePath, full); err != nil {
 		return err
 	}
 	a.invalidatePosts()
-	a.Logger("info", "已删除 "+sourcePath)
+	a.Logger("info", "已移入回收站 "+sourcePath)
 	a.emit(Event{Type: "posts.changed"})
+	a.emit(Event{Type: "trash.changed"})
 	return nil
 }
 

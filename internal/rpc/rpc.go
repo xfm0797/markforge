@@ -253,6 +253,59 @@ func (s *Server) register() {
 		}
 		return nil, a.DeletePostTemplate(v.Name)
 	})
+
+	// ---- 回收站 ----
+	s.reg("posts.trash.list", func(_ json.RawMessage) (any, error) { return a.Trash(), nil })
+	s.reg("posts.trash.restore", func(p json.RawMessage) (any, error) {
+		var v struct {
+			ID string `json:"id"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.RestoreTrash(v.ID)
+	})
+	s.reg("posts.trash.delete", func(p json.RawMessage) (any, error) {
+		var v struct {
+			ID string `json:"id"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return nil, a.DeleteTrash(v.ID)
+	})
+	s.reg("posts.trash.empty", func(_ json.RawMessage) (any, error) { return a.EmptyTrash() })
+
+	// ---- 历史版本 ----
+	s.reg("posts.history.list", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Path string `json:"path"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.PostHistory(v.Path)
+	})
+	s.reg("posts.history.get", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Path string `json:"path"`
+			ID   string `json:"id"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.ReadPostHistory(v.Path, v.ID)
+	})
+	s.reg("posts.history.restore", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Path string `json:"path"`
+			ID   string `json:"id"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.RestorePostHistory(v.Path, v.ID)
+	})
 	s.reg("media.upload", func(p json.RawMessage) (any, error) {
 		var v struct {
 			DataURL  string `json:"dataURL"`

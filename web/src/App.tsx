@@ -7,8 +7,9 @@ import Themes from './pages/Themes'
 import Plugins from './pages/Plugins'
 import Deploy from './pages/Deploy'
 import Settings from './pages/Settings'
+import Trash from './pages/Trash'
 
-export type Route = 'dashboard' | 'posts' | 'editor' | 'themes' | 'plugins' | 'deploy' | 'settings'
+export type Route = 'dashboard' | 'posts' | 'editor' | 'themes' | 'plugins' | 'deploy' | 'trash' | 'settings'
 
 // ---- 全局上下文：构建状态 / 预览状态 / 路由 ----
 
@@ -66,6 +67,9 @@ export default function App() {
         case 'templates.changed':
           window.dispatchEvent(new Event('mf-templates-changed'))
           break
+        case 'trash.changed':
+          window.dispatchEvent(new Event('mf-trash-changed'))
+          break
       }
     })
     return off
@@ -75,7 +79,7 @@ export default function App() {
   const applyHash = useCallback(() => {
     const h = window.location.hash.replace(/^#\/?/, '')
     const [name, qs] = h.split('?')
-    const valid: Route[] = ['dashboard', 'posts', 'editor', 'themes', 'plugins', 'deploy', 'settings']
+    const valid: Route[] = ['dashboard', 'posts', 'editor', 'themes', 'plugins', 'deploy', 'trash', 'settings']
     if (valid.includes(name as Route)) setRoute(name as Route)
     const params: Record<string, string> = {}
     if (qs) new URLSearchParams(qs).forEach((v, k) => { params[k] = v })
@@ -114,6 +118,7 @@ export default function App() {
     { key: 'themes', label: '主题', icon: 'M4 4h16v13H8l-4 4V4z' },
     { key: 'plugins', label: '插件', icon: 'M9 3h6v4h4v6h-4v8H9v-8H5V7h4V3z' },
     { key: 'deploy', label: '部署', icon: 'M12 3v14m0 0l-5-5m5 5l5-5M4 21h16' },
+    { key: 'trash', label: '回收站', icon: 'M4 7h16M9 7V5h6v2M6 7v13h12V7M10 11v5m4-5v5' },
     { key: 'settings', label: '设置', icon: 'M12 8a4 4 0 100 8 4 4 0 000-8zm8 4l2-1-1-3-2 .5a6 6 0 00-2-2L17 4h-3l-.5 2a6 6 0 00-2 .8L9.5 6 8 9l1.5 1.5a6 6 0 000 3L8 15l1.5 3 2-.8c.6.4 1.3.7 2 .8L14 20h3l.5-2a6 6 0 002-2l2 .5 1-3-2-1z' },
   ]
 
@@ -155,6 +160,7 @@ export default function App() {
           {route === 'themes' && <Themes />}
           {route === 'plugins' && <Plugins />}
           {route === 'deploy' && <Deploy />}
+          {route === 'trash' && <Trash />}
           {route === 'settings' && <Settings />}
         </main>
       </div>

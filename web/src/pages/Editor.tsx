@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TurndownService from 'turndown'
-import { api, RPCError } from '../api'
+import { api, RPCError, type HistoryEntry } from '../api'
 import { useApp } from '../App'
 
 type Mode = 'split' | 'edit' | 'preview' | 'rich'
@@ -38,6 +38,8 @@ export default function Editor() {
   const [math, setMath] = useState(false)
   const [saving, setSaving] = useState(false)
   const [conflict, setConflict] = useState<null | { error: string; current: string }>(null)
+  const [showHistory, setShowHistory] = useState(false)
+  const [history, setHistory] = useState<HistoryEntry[]>([])
   const taRef = useRef<HTMLTextAreaElement>(null)
   const richRef = useRef<HTMLDivElement>(null)
   const turndown = useMemo(() => new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced' }), [])
@@ -53,6 +55,8 @@ export default function Editor() {
   useEffect(() => {
     if (!path) return
     setConflict(null)
+    setShowHistory(false)
+    setHistory([])
     api.postsGet(path).then((res) => {
       versionRef.current = res.version ?? ''
       setRaw(res.raw)
@@ -126,6 +130,29 @@ export default function Editor() {
       toast('已加载磁盘上的最新版本')
     }).catch((e) => toast((e as Error).message, 'error'))
   }, [path, toast])
+
+  const loadHistory = useCallback(async () => {
+    try {
+      setHistory(await api.postHistory(path))
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }, [path, toast])
+
+  const restoreHistory = async (h: HistoryEntry) => {
+    if (!window.confirm(`恢复 ${h.savedAt} 的版本？当前内容会先存入历史，不会丢失。`)) return
+    try {
+      const res = await api.postHistoryRestore(path, h.id)
+      versionRef.current = res.version ?? ''
+      setRaw(res.raw)
+      setDirty(false)
+      setConflict(null)
+      await loadHistory()
+      toast('已恢复历史版本')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
 
   // 富文本模式：内容同步
   useEffect(() => {
@@ -246,6 +273,17 @@ export default function Editor() {
         </div>
         <span className="text-[11px] text-ink-500">{words} 字</span>
         <button
+          className={`btn-ghost !text-xs ${showHistory ? '!text-blue-400' : ''}`}
+          onClick={() => {
+            const next = !showHistory
+            setShowHistory(next)
+            if (next) void loadHistory()
+          }}
+          title="查看并恢复历史版本"
+        >
+          历史
+        </button>
+        <button
           className={`btn-outline ${draft ? '!bg-amber-500/15 !border-amber-600/50 !text-amber-400' : ''}`}
           onClick={() => { setRaw(setDraftFlag(raw, !draft)); setDirty(true) }}
           title="草稿仅在本地预览可见，不会进入部署产物"
@@ -268,6 +306,32 @@ export default function Editor() {
           <button className="btn-outline" onClick={loadServerVersion}>
             加载磁盘版本（放弃我的改动）
           </button>
+        </div>
+      )}
+
+      {showHistory && (
+        <div className="border-b border-ink-800 bg-ink-900/60 px-4 py-2 text-xs">
+          <div className="flex items-center justify-between text-ink-400">
+            <span>历史版本 · 共 {history.length} 份（最多保留 30 份）</span>
+            <button className="btn-ghost !px-2 !py-0.5 !text-xs" onClick={() => setShowHistory(false)}>
+              收起
+            </button>
+          </div>
+          {history.length === 0 ? (
+            <p className="mt-1 text-ink-500">还没有历史版本，保存修改后会自动生成。</p>
+          ) : (
+            <ul className="mt-1.5 flex flex-wrap gap-1.5">
+              {history.map((h) => (
+                <li key={h.id} className="flex items-center gap-1.5 rounded-md border border-ink-700 bg-ink-900 px-2 py-1 text-[11px]">
+                  <span className="text-ink-300">{h.savedAt}</span>
+                  <span className="text-ink-500">{h.size} B</span>
+                  <button className="text-blue-400 hover:text-blue-300" onClick={() => void restoreHistory(h)}>
+                    恢复
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

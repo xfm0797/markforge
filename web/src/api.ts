@@ -145,6 +145,15 @@ export interface PostTemplate {
   builtin: boolean; content?: string
 }
 
+export interface TrashItem {
+  id: string; name: string; path: string; title: string
+  deletedAt: string; size: number
+}
+
+export interface HistoryEntry {
+  id: string; savedAt: string; size: number; version: string
+}
+
 export interface PluginOption {
   key: string; label: string; type: string; default: unknown; help?: string
 }
@@ -216,6 +225,17 @@ export const api = {
   postTemplateGet: (name: string) => call<PostTemplate>('posts.template.get', { name }),
   postTemplateSave: (name: string, content: string) => call('posts.template.save', { name, content }),
   postTemplateDelete: (name: string) => call('posts.template.delete', { name }),
+
+  trashList: () => call<TrashItem[]>('posts.trash.list'),
+  trashRestore: (id: string) => call<string>('posts.trash.restore', { id }),
+  trashDelete: (id: string) => call('posts.trash.delete', { id }),
+  trashEmpty: () => call<number>('posts.trash.empty'),
+
+  postHistory: (path: string) => call<HistoryEntry[]>('posts.history.list', { path }),
+  postHistoryGet: (path: string, id: string) =>
+    call<{ id: string; raw: string; version: string; savedAt: string }>('posts.history.get', { path, id }),
+  postHistoryRestore: (path: string, id: string) =>
+    call<{ version: string; raw: string }>('posts.history.restore', { path, id }),
 
   uploadMedia: (dataURL: string, filename: string) =>
     call<{ url: string }>('media.upload', { dataURL, filename }),
