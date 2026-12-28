@@ -78,7 +78,7 @@ func (d *NetlifyDeployer) Deploy(ctx context.Context, req *Request) (*Result, er
 		}, log)
 	}
 
-	files, total, err := CollectFiles(req.DistDir)
+	files, total, err := CollectFiles(req.DistDir, HashFlags{SHA1: true})
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +133,11 @@ func (d *NetlifyDeployer) Deploy(ctx context.Context, req *Request) (*Result, er
 	pg := newProgress(len(uniq), log)
 	if err := each(ctx, len(uniq), defaultUploadWorkers, func(ctx context.Context, i int) error {
 		f := uniq[i]
-		if _, _, err := do("PUT", api+"/deploys/"+dep.ID+"/files"+f.Path, f.Data, f.CT); err != nil {
+		data, err := f.Load()
+		if err != nil {
+			return fmt.Errorf("读取 %s 失败: %w", f.Path, err)
+		}
+		if _, _, err := do("PUT", api+"/deploys/"+dep.ID+"/files"+f.Path, data, f.CT); err != nil {
 			return fmt.Errorf("上传 %s 失败: %w", f.Path, err)
 		}
 		pg.add()

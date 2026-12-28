@@ -316,7 +316,21 @@ func Load(root string) (*Config, error) {
 
 // Parse 解析配置字节并填充默认值、执行校验。
 func Parse(data []byte) (*Config, error) {
-	cfg := &Config{}
+	// 布尔项没有「未设置」状态，零值 false 与默认值 true 语义相反
+	// （highlight / incremental / liveReload 默认都开启）。因此先给这些字段
+	// 播种默认值再解码：配置文件里显式写出的 false 仍然会覆盖。
+	d := Default()
+	cfg := &Config{
+		Build: BuildConfig{
+			Highlight:   d.Build.Highlight,
+			CleanOutput: d.Build.CleanOutput,
+			Incremental: d.Build.Incremental,
+		},
+		Server: ServerConfig{
+			LiveReload:  d.Server.LiveReload,
+			OpenBrowser: d.Server.OpenBrowser,
+		},
+	}
 	if err := yaml.Unmarshal(data, cfg); err != nil {
 		return nil, fmt.Errorf("解析 config.yaml 失败: %w", err)
 	}
@@ -344,17 +358,33 @@ func (c *Config) Marshal() ([]byte, error) {
 }
 
 // Save 原子写回 config.yaml。
+//
+// 临时文件必须唯一且带 .tmp 后缀：固定名字会让 GUI 与文件监听/CLI 同时保存时
+// 互相截断，而 .tmp 后缀会被 Watcher 忽略，不会触发多余重建。
 func (c *Config) Save(root string) error {
 	data, err := c.Marshal()
 	if err != nil {
 		return err
 	}
 	path := filepath.Join(root, FileName)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+	tmp, err := os.CreateTemp(root, ".config-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, path)
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, path)
 }
 
 // Clone 返回深拷贝，避免运行时并发读写同一份配置。

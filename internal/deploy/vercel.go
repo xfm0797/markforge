@@ -80,7 +80,7 @@ func (d *VercelDeployer) Deploy(ctx context.Context, req *Request) (*Result, err
 		}, log)
 	}
 
-	files, total, err := CollectFiles(req.DistDir)
+	files, total, err := CollectFiles(req.DistDir, HashFlags{SHA1: true})
 	if err != nil {
 		return nil, err
 	}
@@ -147,8 +147,12 @@ func (d *VercelDeployer) Deploy(ctx context.Context, req *Request) (*Result, err
 	pg := newProgress(len(uniq), log)
 	if err := each(ctx, len(uniq), defaultUploadWorkers, func(ctx context.Context, i int) error {
 		f := uniq[i]
-		_, _, err := doRequest(ctx, client, "上传 "+f.Path, func() (*http.Request, error) {
-			r, err := http.NewRequestWithContext(ctx, "POST", api+"/v2/files"+team, bytes.NewReader(f.Data))
+		data, err := f.Load()
+		if err != nil {
+			return fmt.Errorf("读取 %s 失败: %w", f.Path, err)
+		}
+		_, _, err = doRequest(ctx, client, "上传 "+f.Path, func() (*http.Request, error) {
+			r, err := http.NewRequestWithContext(ctx, "POST", api+"/v2/files"+team, bytes.NewReader(data))
 			if err != nil {
 				return nil, err
 			}

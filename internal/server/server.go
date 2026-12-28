@@ -65,6 +65,10 @@ type Server struct {
 	pending   bool
 	building  bool
 	buildCond *sync.Cond
+
+	// buildLock 是可选的外部锁（应用层的构建锁）。手动构建、部署构建与
+	// 预览重建都会写同一个输出目录，只有共用一把锁才能保证互斥。
+	buildLock *sync.Mutex
 }
 
 // New 创建开发服务器（不启动）。
@@ -113,11 +117,6 @@ func (s *Server) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/__mf/ws", hub.serveWS)
 	mux.HandleFunc("/__mf/status", s.handleStatus)
-	mux.HandleFunc("/__mf/quit", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
-		go s.Stop()
-	})
 	mux.HandleFunc("/", s.handleStatic)
 
 	// 注意：httpSrv 必须在锁内发布，Stop 会在另一 goroutine 读取它。
@@ -254,10 +253,25 @@ func (s *Server) UpdateConfig(ctx context.Context, cfg *config.Config) (*build.R
 	return s.buildNow(ctx)
 }
 
+// SetBuildLock 注入应用层构建锁，使预览重建与手动构建/部署构建互斥。
+func (s *Server) SetBuildLock(mu *sync.Mutex) {
+	s.mu.Lock()
+	s.buildLock = mu
+	s.mu.Unlock()
+}
+
 // buildNow 执行一次构建（合并短时间内的重复触发）。
 func (s *Server) buildNow(ctx context.Context) (*build.Result, error) {
 	s.buildMu.Lock()
 	defer s.buildMu.Unlock()
+
+	s.mu.Lock()
+	lock := s.buildLock
+	s.mu.Unlock()
+	if lock != nil {
+		lock.Lock()
+		defer lock.Unlock()
+	}
 
 	s.mu.Lock()
 	if s.builder == nil {

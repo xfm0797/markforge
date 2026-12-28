@@ -195,7 +195,8 @@ func joinNonEmpty(items []string) string {
 	return out
 }
 
-// atomicWrite 先写临时文件再 rename，避免进程被杀时留下半个 JSON。
+// atomicWrite 先写临时文件再 rename，避免进程被杀时留下半个 JSON，
+// 也避免预览服务器正好读到写了一半的文件。
 func atomicWrite(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".mf-tmp-*")
 	if err != nil {
@@ -203,6 +204,11 @@ func atomicWrite(path string, data []byte) error {
 	}
 	name := tmp.Name()
 	defer func() { _ = os.Remove(name) }()
+	// CreateTemp 默认 0600，产物需要能被静态服务器与部署进程读取。
+	if err := tmp.Chmod(0o644); err != nil {
+		_ = tmp.Close()
+		return err
+	}
 	if _, err := tmp.Write(data); err != nil {
 		_ = tmp.Close()
 		return err

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 func randomKey() []byte {
@@ -19,36 +20,60 @@ func randomKey() []byte {
 }
 
 // ---------------------------------------------------------------------------
-// 系统凭据库实现（Windows Credential Manager / macOS Keychain / Secret Service）
-// 方法体在 store.go 中实现，这里不再重复。
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
 // 加密文件实现：AES-256-GCM
 // ---------------------------------------------------------------------------
 
+// secretFile 是磁盘上的加密凭据集合。
+//
+// 每条记录各自保存 nonce：旧实现只在文件级存一个 nonce，第二次 Set 会把它
+// 覆盖成新值，于是先前写入的条目再也解不开——配好 GitHub 再填 Netlify，
+// GitHub 的 Token 就失效了。
 type secretFile struct {
-	Version int               `json:"version"`
-	Nonce   string            `json:"nonce"` // base64
-	Items   map[string]string `json:"items"` // key -> base64(密文)
+	Version int                   `json:"version"`
+	Items   map[string]secretItem `json:"items"`
+}
+
+// secretItem 是一条凭据的密文与它自己的 nonce（均为 base64）。
+type secretItem struct {
+	Nonce string `json:"nonce"`
+	Data  string `json:"data"`
+}
+
+// legacySecretFile 兼容旧格式：文件级 nonce + 条目直接是密文字符串。
+type legacySecretFile struct {
+	Version int                        `json:"version"`
+	Nonce   string                     `json:"nonce"`
+	Items   map[string]json.RawMessage `json:"items"`
 }
 
 func (f *fileStore) read() (*secretFile, error) {
 	data, err := os.ReadFile(f.path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return &secretFile{Version: 1, Items: map[string]string{}}, nil
+			return &secretFile{Version: 1, Items: map[string]secretItem{}}, nil
 		}
 		return nil, err
 	}
-	var sf secretFile
-	if err := json.Unmarshal(data, &sf); err != nil {
+	var raw legacySecretFile
+	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, fmt.Errorf("secrets.json 已损坏: %w", err)
 	}
-	if sf.Items == nil {
-		sf.Items = map[string]string{}
+	sf := &secretFile{Version: 1, Items: make(map[string]secretItem, len(raw.Items))}
+	for key, val := range raw.Items {
+		var item secretItem
+		if err := json.Unmarshal(val, &item); err == nil && item.Nonce != "" {
+			sf.Items[key] = item
+			continue
+		}
+		// 旧格式：密文 + 文件级 nonce。读时补到条目上，
+		// 下一次 write 就会把它升级成新结构。
+		var legacy string
+		if err := json.Unmarshal(val, &legacy); err != nil {
+			continue
+		}
+		sf.Items[key] = secretItem{Nonce: raw.Nonce, Data: legacy}
 	}
-	return &sf, nil
+	return sf, nil
 }
 
 func (f *fileStore) write(sf *secretFile) error {
@@ -56,11 +81,25 @@ func (f *fileStore) write(sf *secretFile) error {
 	if err != nil {
 		return err
 	}
-	tmp := f.path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// 临时文件必须唯一：两个窗口同时保存 Token 时，固定名字会互相截断。
+	tmp, err := os.CreateTemp(filepath.Dir(f.path), ".secrets-*.tmp")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, f.path)
+	name := tmp.Name()
+	defer func() { _ = os.Remove(name) }()
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(name, f.path)
 }
 
 func (f *fileStore) gcm() (cipher.AEAD, error) {
@@ -88,19 +127,21 @@ func (f *fileStore) decrypt(cipherText []byte, nonce []byte) ([]byte, error) {
 }
 
 func (f *fileStore) Get(key string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	sf, err := f.read()
 	if err != nil {
 		return "", err
 	}
-	raw, ok := sf.Items[key]
+	item, ok := sf.Items[key]
 	if !ok {
 		return "", ErrNotFound
 	}
-	ct, err := base64.StdEncoding.DecodeString(raw)
+	ct, err := base64.StdEncoding.DecodeString(item.Data)
 	if err != nil {
 		return "", err
 	}
-	nonce, err := base64.StdEncoding.DecodeString(sf.Nonce)
+	nonce, err := base64.StdEncoding.DecodeString(item.Nonce)
 	if err != nil {
 		return "", err
 	}
@@ -112,6 +153,8 @@ func (f *fileStore) Get(key string) (string, error) {
 }
 
 func (f *fileStore) Set(key, value string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	sf, err := f.read()
 	if err != nil {
 		return err
@@ -125,15 +168,22 @@ func (f *fileStore) Set(key, value string) error {
 		return err
 	}
 	sf.Version = 1
-	sf.Nonce = base64.StdEncoding.EncodeToString(nonce)
-	sf.Items[key] = base64.StdEncoding.EncodeToString(ct)
+	sf.Items[key] = secretItem{
+		Nonce: base64.StdEncoding.EncodeToString(nonce),
+		Data:  base64.StdEncoding.EncodeToString(ct),
+	}
 	return f.write(sf)
 }
 
 func (f *fileStore) Delete(key string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	sf, err := f.read()
 	if err != nil {
 		return err
+	}
+	if _, ok := sf.Items[key]; !ok {
+		return nil
 	}
 	delete(sf.Items, key)
 	return f.write(sf)

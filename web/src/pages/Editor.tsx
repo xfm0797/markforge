@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import TurndownService from 'turndown'
 import { api, RPCError } from '../api'
+import { sanitizeHTML } from '../sanitize'
 import { useApp } from '../App'
 
 type Mode = 'split' | 'edit' | 'preview' | 'rich'
@@ -18,13 +19,39 @@ function setDraftFlag(raw: string, draft: boolean): string {
   if (!fm) {
     return `---\ntitle: 未命名\ndate: ${new Date().toISOString().slice(0, 19).replace('T', ' ')}\ndraft: ${draft}\n---\n\n` + raw
   }
-  const next = fm.replace(/(^|\n)draft:\s*(true|false)\s*(?=\n|$)/g, `$1draft: ${draft}`)
-  return next + body
+  if (/(^|\n)draft:\s*(true|false)\s*(?=\n|$)/.test(fm)) {
+    return fm.replace(/(^|\n)draft:\s*(true|false)\s*(?=\n|$)/g, `$1draft: ${draft}`) + body
+  }
+  // 没有 draft 字段时必须插入一行：只做 replace 等于什么都没改，
+  // 用户点「切换草稿」后界面变灰但文件没变，构建结果自然也不变。
+  const close = fm.lastIndexOf('---')
+  if (close <= 3) return raw
+  return fm.slice(0, close) + `draft: ${draft}\n` + fm.slice(close) + body
 }
 
 function isDraft(raw: string): boolean {
   const { fm } = splitFrontMatter(raw)
   return /(^|\n)draft:\s*true\s*(?=\n|$)/.test(fm)
+}
+
+// 预览文档自带的 CSP：即便 sandbox 属性将来被改动，脚本也不会执行。
+// 注意不能写 'self'——sandbox 让文档处于不透明源，'self' 匹配不到任何资源，
+// 主题 CSS 与正文图片都会加载失败。
+const PREVIEW_CSP = [
+  "default-src 'none'",
+  "style-src 'unsafe-inline' http: https:",
+  "img-src http: https: data:",
+  "font-src http: https: data:",
+  "media-src http: https:",
+].join('; ')
+
+function previewDoc(html: string, math: boolean): string {
+  return `<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">
+<link rel="stylesheet" href="${api.themeAssetURL('css/style.css')}">
+${math ? '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">' : ''}
+<style>body{padding:28px 36px} .post-content{font-size:16px}</style>
+</head><body><div class="post-content">${html || '<p style="color:#999">正在渲染…</p>'}</div></body></html>`
 }
 
 export default function Editor() {
@@ -75,13 +102,17 @@ export default function Editor() {
 
   const doSave = useCallback(async (opts?: { force?: boolean; silent?: boolean }) => {
     if (!path) return
+    // 快照本次要落盘的内容：请求返回时 raw 可能已经又被改过。
+    const snapshot = rawRef.current
     setSaving(true)
     try {
-      const ver = await api.postsSave(path, rawRef.current, opts?.force ? '' : versionRef.current)
+      const ver = await api.postsSave(path, snapshot, opts?.force ? '' : versionRef.current)
       versionRef.current = ver ?? ''
-      setDirty(false)
       setConflict(null)
-      if (!opts?.silent) toast('已保存')
+      // 只有内容没再变过才能清掉 dirty。否则界面会显示「已保存」、
+      // 自动保存也不再排期，用户关掉编辑器就丢了这几秒的输入。
+      setDirty(rawRef.current !== snapshot)
+      if (!opts?.silent) toast(rawRef.current === snapshot ? '已保存' : '已保存，新改动待保存')
     } catch (e) {
       if (e instanceof RPCError && e.code === 'save-conflict') {
         const d = (e.data ?? {}) as { current?: string }
@@ -132,8 +163,9 @@ export default function Editor() {
     if (mode !== 'rich' || !richRef.current) return
     if (richRef.current.dataset.mdSource !== raw) {
       richRef.current.dataset.mdSource = raw
-      // 由预览 HTML 填充可编辑区域
-      richRef.current.innerHTML = previewHTML || '<p></p>'
+      // 必须消毒后再写入：这里是主文档的同源 DOM，
+      // 正文里的 <script> / onerror 一旦进来就能调用全部 RPC。
+      richRef.current.innerHTML = sanitizeHTML(previewHTML || '<p></p>')
     }
   }, [mode, previewHTML, raw])
 
@@ -319,11 +351,10 @@ export default function Editor() {
             <iframe
               className="preview-frame"
               title="预览"
-              srcDoc={`<!DOCTYPE html><html data-theme="light"><head><meta charset="utf-8">
-<link rel="stylesheet" href="${api.themeAssetURL('css/style.css')}">
-${math ? '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">' : ''}
-<style>body{padding:28px 36px} .post-content{font-size:16px}</style>
-</head><body><div class="post-content">${previewHTML || '<p style="color:#999">正在渲染…</p>'}</div></body></html>`}
+              // 不给 allow-scripts / allow-same-origin：文章正文可以包含原始 HTML，
+              // 沙箱后即使混入脚本也只是在无脚本、无源的不透明环境里被丢弃。
+              sandbox=""
+              srcDoc={previewDoc(previewHTML, math)}
             />
           </div>
         )}

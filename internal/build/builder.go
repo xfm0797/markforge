@@ -834,7 +834,9 @@ func (b *Builder) write(outDir, rel string, data []byte) error {
 		b.markWritten(rel)
 		return nil
 	}
-	if err := os.WriteFile(full, data, 0o644); err != nil {
+	// 临时文件 + Rename：预览服务器可能正在读这个文件，
+	// 直接覆盖会让客户端拿到被截断的 HTML。
+	if err := atomicWrite(full, data); err != nil {
 		return err
 	}
 	b.markWritten(rel)

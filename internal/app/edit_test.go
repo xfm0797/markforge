@@ -72,6 +72,60 @@ func TestSavePostConflict(t *testing.T) {
 	}
 }
 
+// TestSavePostConcurrentSameVersion 两个窗口拿着同一版本同时保存：
+// 必须恰好一个成功、另一个收到冲突，绝不能互相静默覆盖。
+func TestSavePostConcurrentSameVersion(t *testing.T) {
+	a, root := newTestApp(t)
+	rel, err := a.CreatePost("并发保存", "post", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.GetPost(rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ver := got["version"].(string)
+
+	bodies := []string{
+		"---\ntitle: 并发保存\n---\n\nA\n",
+		"---\ntitle: 并发保存\n---\n\nB\n",
+	}
+	errs := make([]error, len(bodies))
+	var wg sync.WaitGroup
+	for i, body := range bodies {
+		wg.Add(1)
+		go func(i int, body string) {
+			defer wg.Done()
+			_, errs[i] = a.SavePost(rel, body, ver)
+		}(i, body)
+	}
+	wg.Wait()
+
+	var okCount, conflictCount int
+	for _, err := range errs {
+		var ce *ConflictError
+		switch {
+		case err == nil:
+			okCount++
+		case errors.As(err, &ce):
+			conflictCount++
+		default:
+			t.Fatalf("未预期的错误: %v", err)
+		}
+	}
+	if okCount != 1 || conflictCount != 1 {
+		t.Fatalf("应恰好一个成功、一个冲突，实际 成功=%d 冲突=%d", okCount, conflictCount)
+	}
+	data, err := os.ReadFile(filepath.Join(root, rel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(string(data)) != strings.TrimSpace(bodies[0]) &&
+		strings.TrimSpace(string(data)) != strings.TrimSpace(bodies[1]) {
+		t.Errorf("落盘内容不属于任何一次保存: %q", data)
+	}
+}
+
 // TestUploadMediaNoOverwrite 同名图片必须加序号，不能覆盖旧文件。
 func TestUploadMediaNoOverwrite(t *testing.T) {
 	a, root := newTestApp(t)
@@ -106,7 +160,7 @@ func TestUploadMediaSniff(t *testing.T) {
 	cases := map[string][]byte{
 		"ok.gif":  []byte("GIF89a\x01\x00\x01\x00"),
 		"ok.svg":  []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>"),
-		"ok.webp": append(append([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), 0, 0, 0, 0)),
+		"ok.webp": append([]byte("RIFF\x00\x00\x00\x00WEBPVP8 "), 0, 0, 0, 0),
 	}
 	for name, body := range cases {
 		if _, err := a.UploadMedia("data:image/xxx;base64,"+base64.StdEncoding.EncodeToString(body), name); err != nil {
