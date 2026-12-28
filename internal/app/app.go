@@ -70,6 +70,11 @@ type App struct {
 	buildMu sync.Mutex
 	lastRes *build.Result
 
+	// saveMu 串行化「读取当前版本 → 比对 → 写盘」。
+	// 中间任何一段被打断，两个窗口用同一个 version 并发保存时就都会通过
+	// 乐观锁检查，后写入者静默覆盖前者的内容。
+	saveMu sync.Mutex
+
 	// 文章索引缓存：搜索框每次输入都会调用 Posts()，
 	// 解析 500 篇文章约 18ms；缓存解析结果并预先生成小写检索串后降到 1ms 级。
 	postsMu  sync.Mutex
@@ -443,6 +448,11 @@ func (a *App) SavePost(sourcePath, raw string, expectedVersion string) (string, 
 	if err != nil {
 		return "", err
 	}
+	// 锁必须覆盖「版本检查 + 写盘」整个过程：只锁写盘仍会让两个并发保存
+	// 读到同一个旧版本，各自通过检查后互相覆盖。
+	a.saveMu.Lock()
+	defer a.saveMu.Unlock()
+
 	// 乐观锁检查放在写盘之前：磁盘上没有这个文件（新建保存）时视作通过。
 	if expectedVersion != "" {
 		if cur, err := os.ReadFile(full); err == nil && contentVersion(cur) != expectedVersion {
@@ -982,9 +992,13 @@ func (a *App) StartPreview(drafts bool) (*server.Status, error) {
 		cfg := a.cfg.Clone()
 		cfg.Server.DraftMode = drafts
 		cfg.Build.Drafts = drafts
-		a.server = server.New(a.root, cfg, a.reg,
+		srv := server.New(a.root, cfg, a.reg,
 			&theme.Loader{Dir: filepath.Join(a.root, "themes"), Builtin: a.loader.Builtin},
 			a.Logger)
+		// 预览重建与「手动构建 / 部署构建」共用同一把锁。
+		// 两者默认都写 dist，交叉执行会让一边读到另一边的半成品产物。
+		srv.SetBuildLock(&a.buildMu)
+		a.server = srv
 	}
 	srv := a.server
 	a.mu.Unlock()

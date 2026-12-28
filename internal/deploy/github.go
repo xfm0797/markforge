@@ -106,7 +106,8 @@ func (d *GitHubDeployer) Deploy(ctx context.Context, req *Request) (*Result, err
 		}, log)
 	}
 
-	files, total, err := CollectFiles(req.DistDir)
+	// GitHub 的 blob 接口不需要客户端哈希，跳过 SHA1/BLAKE3 计算。
+	files, total, err := CollectFiles(req.DistDir, HashFlags{})
 	if err != nil {
 		return nil, fmt.Errorf("收集 dist 失败: %w", err)
 	}
@@ -115,7 +116,8 @@ func (d *GitHubDeployer) Deploy(ctx context.Context, req *Request) (*Result, err
 	}
 	// 自定义域名写入 CNAME
 	if t.Domain != "" {
-		files = append(files, &File{Path: "/CNAME", Data: []byte(t.Domain + "\n"), CT: "text/plain"})
+		cname := []byte(t.Domain + "\n")
+		files = append(files, &File{Path: "/CNAME", Size: int64(len(cname)), CT: "text/plain", content: cname})
 	}
 	res.Files = len(files)
 	res.Bytes = total
@@ -142,7 +144,11 @@ func (d *GitHubDeployer) Deploy(ctx context.Context, req *Request) (*Result, err
 	pg := newProgress(len(files), log)
 	if err := each(ctx, len(files), 8, func(ctx context.Context, i int) error {
 		f := files[i]
-		payload := map[string]string{"content": base64.StdEncoding.EncodeToString(f.Data), "encoding": "base64"}
+		content, err := f.Load()
+		if err != nil {
+			return fmt.Errorf("读取 %s: %w", f.Path, err)
+		}
+		payload := map[string]string{"content": base64.StdEncoding.EncodeToString(content), "encoding": "base64"}
 		body, _ := json.Marshal(payload)
 		_, data, err := h("POST", base+"/git/blobs", body, "")
 		if err != nil {

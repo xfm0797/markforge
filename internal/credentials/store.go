@@ -112,6 +112,10 @@ func (k *keyringStore) Get(key string) (string, error) {
 type fileStore struct {
 	path string
 	key  []byte
+
+	// mu 串行化「读—改—写」：两个窗口同时保存 Token 时，
+	// 不加锁会各自读到旧内容，后写的那次把先写的条目整个覆盖掉。
+	mu sync.Mutex
 }
 
 func secretsDir() (string, error) {

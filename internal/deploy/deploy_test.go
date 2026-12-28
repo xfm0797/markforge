@@ -191,7 +191,7 @@ func TestGitHubDeployExistingBranch(t *testing.T) {
 
 func TestCloudflareDeploy(t *testing.T) {
 	dist := fakeDist(t)
-	files, _, err := CollectFiles(dist)
+	files, _, err := CollectFiles(dist, HashFlags{Blake3: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestCloudflareDeploy(t *testing.T) {
 
 func TestNetlifyDeploy(t *testing.T) {
 	dist := fakeDist(t)
-	files, _, err := CollectFiles(dist)
+	files, _, err := CollectFiles(dist, HashFlags{SHA1: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestNetlifyDeploy(t *testing.T) {
 
 func TestVercelDeploy(t *testing.T) {
 	dist := fakeDist(t)
-	files, _, err := CollectFiles(dist)
+	files, _, err := CollectFiles(dist, HashFlags{SHA1: true})
 	if err != nil {
 		t.Fatal(err)
 	}

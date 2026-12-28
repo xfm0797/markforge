@@ -114,7 +114,7 @@ func (d *CloudflareDeployer) Deploy(ctx context.Context, req *Request) (*Result,
 	if api == "" {
 		api = cfAPI
 	}
-	files, total, err := CollectFiles(req.DistDir)
+	files, total, err := CollectFiles(req.DistDir, HashFlags{Blake3: true})
 	if err != nil {
 		return nil, err
 	}
@@ -182,9 +182,14 @@ func (d *CloudflareDeployer) Deploy(ctx context.Context, req *Request) (*Result,
 			}
 			payload := make([]map[string]any, 0, len(batch))
 			for _, f := range batch {
+				// 按批读取：整站内容常驻内存会让大站点的峰值内存翻几倍。
+				data, err := f.Load()
+				if err != nil {
+					return fmt.Errorf("读取 %s 失败: %w", f.Path, err)
+				}
 				payload = append(payload, map[string]any{
 					"key":      f.Blake3,
-					"value":    base64.StdEncoding.EncodeToString(f.Data),
+					"value":    base64.StdEncoding.EncodeToString(data),
 					"metadata": map[string]string{"contentType": f.CT},
 					"base64":   true,
 				})
