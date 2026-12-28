@@ -1,8 +1,31 @@
 // RPC 客户端与事件订阅（桌面 WebView 与浏览器模式共用同一协议）。
 
+let cachedToken: string | null = null
+
+/** 会话 token。
+ *
+ *  首次从 URL 读取后转存 sessionStorage，并把地址栏里的 token 抹掉：
+ *  带凭据的 URL 会留在浏览历史、书签和用户截图里，而页面内任何内容
+ *  （例如预览里的 HTML）只要读到它就能调用全部 RPC。
+ */
 export function token(): string {
+  if (cachedToken !== null) return cachedToken
   const m = window.location.search.match(/[?&]token=([^&]+)/)
-  return m ? decodeURIComponent(m[1]) : ''
+  if (m) {
+    cachedToken = decodeURIComponent(m[1])
+    try { sessionStorage.setItem('mf-token', cachedToken) } catch { /* 隐私模式 */ }
+    try {
+      // 保留 hash，前端路由不依赖 query。
+      window.history.replaceState(null, '', window.location.pathname + window.location.hash)
+    } catch { /* 忽略 */ }
+    return cachedToken
+  }
+  try {
+    cachedToken = sessionStorage.getItem('mf-token') ?? ''
+  } catch {
+    cachedToken = ''
+  }
+  return cachedToken
 }
 
 export class RPCError extends Error {

@@ -30,13 +30,34 @@ import (
 )
 
 // File 是待部署的一个文件。
+//
+// 文件内容不常驻内存：CollectFiles 算完哈希就丢弃，上传时按需 Load。
+// 一次性把所有产物读进内存会让峰值与 dist 体积同阶，含图片/视频的站点
+// 很容易因此被系统 OOM 掉。
 type File struct {
 	Path   string // 站内绝对路径，如 /index.html
 	Size   int64
-	Data   []byte
-	SHA1   string // hex（Netlify/Vercel）
-	Blake3 string // hex（Cloudflare）
+	SHA1   string // hex（Netlify/Vercel），未请求时为空
+	Blake3 string // hex（Cloudflare），未请求时为空
 	CT     string // Content-Type 猜测
+
+	diskPath string // dist 内的真实路径；合成文件为空
+	content  []byte // 合成文件（如 CNAME）的内容
+}
+
+// Load 读取文件内容（合成文件直接返回内存内容）。
+func (f *File) Load() ([]byte, error) {
+	if f.diskPath == "" {
+		return f.content, nil
+	}
+	return os.ReadFile(f.diskPath)
+}
+
+// HashFlags 指定需要计算哪些哈希：各平台各取所需，少算一遍 BLAKE3
+// 在大站点上是实打实的 CPU 节省。
+type HashFlags struct {
+	SHA1   bool
+	Blake3 bool
 }
 
 // Request 是一次部署请求。
@@ -101,8 +122,8 @@ func Get(name string) (Deployer, error) {
 // 公共工具
 // ---------------------------------------------------------------------------
 
-// CollectFiles 扫描 dist 目录并计算各平台所需的哈希。
-func CollectFiles(distDir string) ([]*File, int64, error) {
+// CollectFiles 扫描 dist 目录并计算指定平台所需的哈希。
+func CollectFiles(distDir string, flags HashFlags) ([]*File, int64, error) {
 	var files []*File
 	var total int64
 	err := filepath.WalkDir(distDir, func(p string, d os.DirEntry, err error) error {
@@ -124,20 +145,25 @@ func CollectFiles(distDir string) ([]*File, int64, error) {
 		if rel == ".markforge-build.json" {
 			return nil
 		}
-		h1 := sha1.Sum(data)
-		h3 := blake3.Sum256(data)
 		ct := mime.TypeByExtension(path.Ext(rel))
 		if ct == "" {
 			ct = "application/octet-stream"
 		}
-		files = append(files, &File{
-			Path:   "/" + rel,
-			Size:   int64(len(data)),
-			Data:   data,
-			SHA1:   hex.EncodeToString(h1[:]),
-			Blake3: hex.EncodeToString(h3[:]),
-			CT:     ct,
-		})
+		f := &File{
+			Path:     "/" + rel,
+			Size:     int64(len(data)),
+			CT:       ct,
+			diskPath: p,
+		}
+		if flags.SHA1 {
+			h1 := sha1.Sum(data)
+			f.SHA1 = hex.EncodeToString(h1[:])
+		}
+		if flags.Blake3 {
+			h3 := blake3.Sum256(data)
+			f.Blake3 = hex.EncodeToString(h3[:])
+		}
+		files = append(files, f)
 		total += int64(len(data))
 		return nil
 	})
