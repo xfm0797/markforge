@@ -1,13 +1,17 @@
 package license_test
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"encoding/hex"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -263,6 +267,80 @@ func TestStatusHasFeature(t *testing.T) {
 	noDeploy := license.Status{Licensed: true, Features: []string{}}
 	if noDeploy.HasFeature(license.FeatureDeploy) {
 		t.Error("空功能项不应包含 deploy")
+	}
+}
+
+// TestOnlineRevocation 覆盖实时吊销：服务端确认吊销后立即回落试用并持久化，
+// 重新粘贴同一授权不会"复活"，服务端恢复后自动恢复，断网时沿用本地状态。
+func TestOnlineRevocation(t *testing.T) {
+	var revoked atomic.Bool
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		if revoked.Load() {
+			_, _ = w.Write([]byte(`{"licensed":false,"revoked":true,"reason":"测试吊销"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"licensed":true}`))
+	}))
+	defer srv.Close()
+
+	path := filepath.Join(t.TempDir(), "license.key")
+	m := license.NewManager(path)
+	token, err := license.Sign(devKey(t), &license.License{
+		ID: "lic_online", Edition: "pro", Features: []string{license.FeatureDeploy}, Server: srv.URL,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Activate(token); err != nil {
+		t.Fatalf("激活失败: %v", err)
+	}
+
+	st, err := m.Refresh(context.Background())
+	if err != nil || !st.Licensed || st.Revoked {
+		t.Fatalf("首次在线校验应为有效: %+v %v", st, err)
+	}
+	if hits.Load() == 0 {
+		t.Fatal("应向服务端发出校验请求")
+	}
+	if st.CheckedAt == nil {
+		t.Error("应记录最近校验时间")
+	}
+
+	revoked.Store(true)
+	st, _ = m.Refresh(context.Background())
+	if st.Licensed || !st.Revoked {
+		t.Fatalf("吊销后应立即回落试用: %+v", st)
+	}
+	if !strings.Contains(st.Reason, "吊销") {
+		t.Errorf("应提示已被吊销，实际: %q", st.Reason)
+	}
+
+	// 重启后沿用落盘的吊销结论
+	m2 := license.NewManager(path)
+	if st2 := m2.Status(); st2.Licensed || !st2.Revoked {
+		t.Errorf("重启后应保持吊销状态: %+v", st2)
+	}
+	// 重新粘贴同一授权不应复活
+	if _, err := m2.Activate(token); err != nil {
+		t.Fatalf("本地激活不应报错: %v", err)
+	}
+	if st2 := m2.Status(); st2.Licensed {
+		t.Error("已吊销授权重新激活后不应恢复可用")
+	}
+
+	// 服务端恢复后重新有效
+	revoked.Store(false)
+	if st3, _ := m2.Refresh(context.Background()); !st3.Licensed || st3.Revoked {
+		t.Errorf("服务端解除吊销后应恢复: %+v", st3)
+	}
+
+	// 服务端不可达：沿用本地授权，并标记离线
+	srv.Close()
+	if st4, _ := m2.Refresh(context.Background()); !st4.Licensed || !st4.Offline {
+		t.Errorf("服务端不可达时应沿用本地授权: %+v", st4)
 	}
 }
 

@@ -15,4 +15,8 @@ return [
 
     // SQLite 数据文件，所在目录需要 PHP 进程可写
     'db_path' => __DIR__ . '/storage/licenses.sqlite',
+
+    // 对外访问地址（会写进授权码，客户端用它做在线吊销校验）
+    // 留空则按当前请求的 Host 自动推断
+    'public_url' => getenv('MF_LICENSE_PUBLIC_URL') ?: '',
 ];

@@ -55,6 +55,8 @@ if ($pkey === false) {
 $publicKeyPem = openssl_pkey_get_details($pkey)['key'] ?? '';
 
 $dbPath = (string) ($config['db_path'] ?? (dirname(__DIR__) . '/storage/licenses.sqlite'));
+// 写进授权码的服务端地址：客户端据此做在线吊销校验
+$publicUrl = trim((string) ($config['public_url'] ?? ''));
 try {
     $store = new Store($dbPath);
 } catch (Throwable $e) {
@@ -86,7 +88,7 @@ if ($path === '/api/health' && $method === 'GET') {
 
 if ($path === '/api/licenses' && $method === 'POST') {
     require_admin($adminToken);
-    issue($store, $privateKeyPem);
+    issue($store, $privateKeyPem, $publicUrl);
 }
 
 if ($path === '/api/licenses' && $method === 'GET') {
@@ -111,7 +113,7 @@ fail(404, '接口不存在');
 // ---------------------------------------------------------------------------
 
 /** 签发授权 */
-function issue(Store $store, string $privateKeyPem): void
+function issue(Store $store, string $privateKeyPem, string $publicUrl): void
 {
     $req = read_json();
     $issuedTo = trim((string) ($req['issuedTo'] ?? ''));
@@ -149,6 +151,11 @@ function issue(Store $store, string $privateKeyPem): void
     }
     if ($machine !== '') {
         $license['machine'] = strtolower($machine);
+    }
+    // 带上服务端地址，客户端才能在授权被吊销后实时降级
+    $server = $publicUrl !== '' ? rtrim($publicUrl, '/') : base_url();
+    if ($server !== '') {
+        $license['server'] = $server;
     }
 
     try {
@@ -226,8 +233,24 @@ function verify_license(Store $store, string $publicKeyPem): void
 // 工具函数
 // ---------------------------------------------------------------------------
 
-/** 计算去掉部署子目录后的请求路径 */
-function route_path(): string
+/** 推断对外访问地址（未配置 public_url 时使用） */
+function base_url(): string
+{
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+    if ($host === '') {
+        return '';
+    }
+    $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/index.php');
+    $dir = rtrim(dirname($script), '/');
+    if ($dir === '/' || $dir === '.') {
+        $dir = '';
+    }
+    return ($https ? 'https://' : 'http://') . $host . $dir;
+}
+
+/** 计算去掉部署子目录后的请求路径 */function route_path(): string
 {
     $script = str_replace('\\', '/', $_SERVER['SCRIPT_NAME'] ?? '/');
     $base = rtrim(dirname($script), '/');

@@ -212,6 +212,14 @@ export interface LicenseStatus {
   fingerprint: string
   /** 授权绑定的设备指纹；为空表示未绑定 */
   machine?: string
+  /** 服务端已吊销 */
+  revoked: boolean
+  /** 授权服务端地址 */
+  server?: string
+  /** 最近一次在线校验时间 */
+  checkedAt: string | null
+  /** 最近一次在线校验失败（网络不可用） */
+  offline: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -268,4 +276,6 @@ export const api = {
   licenseStatus: () => call<LicenseStatus>('license.status'),
   licenseActivate: (key: string) => call<LicenseStatus>('license.activate', { key }),
   licenseDeactivate: () => call<LicenseStatus | null>('license.deactivate'),
+  /** 立即向授权服务端确认吊销状态 */
+  licenseRefresh: () => call<LicenseStatus>('license.refresh'),
 }

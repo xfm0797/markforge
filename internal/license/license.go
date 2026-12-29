@@ -41,6 +41,9 @@ var (
 
 	// ErrFeatureMissing 授权有效但不包含所需功能。
 	ErrFeatureMissing = errors.New("当前授权不包含部署权限，请联系服务商升级授权")
+
+	// ErrRevoked 授权已被服务端吊销。
+	ErrRevoked = errors.New("授权已被吊销，请联系服务商")
 )
 
 // License 是授权载荷，签名后编码成授权码。
@@ -53,6 +56,9 @@ type License struct {
 	IssuedAt  time.Time `json:"issuedAt"`
 	ExpiresAt time.Time `json:"expiresAt"` // 零值表示永久有效
 	Machine   string    `json:"machine,omitempty"`
+	// Server 是签发该授权的服务端地址，客户端用它做在线吊销校验；
+	// 为空表示纯离线授权，不做联网确认。
+	Server string `json:"server,omitempty"`
 }
 
 // HasFeature 判断授权是否包含某项功能（"*" 表示全部）。

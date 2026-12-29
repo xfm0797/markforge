@@ -272,6 +272,10 @@ func (s *Server) register() {
 	s.reg("license.deactivate", func(_ json.RawMessage) (any, error) {
 		return nil, a.DeactivateLicense()
 	})
+	// 主动向服务端确认吊销状态
+	s.reg("license.refresh", func(_ json.RawMessage) (any, error) {
+		return a.LicenseRefresh(), nil
+	})
 
 	// ---- 构建 / 预览 ----
 	s.reg("build.run", func(_ json.RawMessage) (any, error) { return a.Build() })

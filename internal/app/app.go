@@ -194,7 +194,42 @@ func newApp(root string, cfg *config.Config, emit EventFunc) *App {
 		a.Logger("warn", warning)
 	}
 	a.ctx, a.cancel = context.WithCancel(context.Background())
+	a.startLicenseWatch()
 	return a
+}
+
+// licenseCheckInterval 是后台在线吊销校验的间隔。
+const licenseCheckInterval = 5 * time.Minute
+
+// LicenseRefresh 主动向授权服务端确认一次授权状态（界面「立即校验」）。
+func (a *App) LicenseRefresh() license.Status {
+	st, _ := a.lic.Refresh(a.ctx)
+	return st
+}
+
+// startLicenseWatch 定期在线校验授权：服务端吊销后立即回落试用并通知界面。
+func (a *App) startLicenseWatch() {
+	go func() {
+		last := a.lic.Status()
+		check := func() {
+			st, _ := a.lic.Refresh(a.ctx)
+			if st.Licensed != last.Licensed || st.Revoked != last.Revoked {
+				a.emit(Event{Type: "license.changed", Payload: st})
+			}
+			last = st
+		}
+		check()
+		ticker := time.NewTicker(licenseCheckInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-a.ctx.Done():
+				return
+			case <-ticker.C:
+				check()
+			}
+		}
+	}()
 }
 
 // Root 返回项目根目录。
@@ -1136,6 +1171,12 @@ func (a *App) ActivateLicense(key string) (license.Status, error) {
 	if err != nil {
 		return st, err
 	}
+	// 激活后立刻向服务端确认：已吊销的授权不会因为重新粘贴而"复活"
+	if online, _ := a.lic.Refresh(a.ctx); online.Revoked {
+		a.emit(Event{Type: "license.changed", Payload: online})
+		return online, license.ErrRevoked
+	}
+	st = a.lic.Status()
 	a.Logger("info", "授权已激活："+st.Edition)
 	a.emit(Event{Type: "license.changed", Payload: st})
 	return st, nil
@@ -1156,10 +1197,16 @@ func (a *App) RunDeploy(target string) (*deploy.Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 部署是授权版功能：试用版只允许本地构建与预览。
-	if st := a.lic.Status(); !st.Licensed {
+	// 部署是授权版功能；先在线确认一次，保证吊销实时生效。
+	_, _ = a.lic.Refresh(a.ctx)
+	st := a.lic.Status()
+	if st.Revoked {
+		return nil, license.ErrRevoked
+	}
+	if !st.Licensed {
 		return nil, license.ErrTrialRestricted
-	} else if !st.HasFeature(license.FeatureDeploy) {
+	}
+	if !st.HasFeature(license.FeatureDeploy) {
 		return nil, license.ErrFeatureMissing
 	}
 	token, err := a.creds.Get(credentials.KeyName(target))

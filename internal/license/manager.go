@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,10 @@ type Status struct {
 	Reason      string     `json:"reason"`
 	Fingerprint string     `json:"fingerprint"`       // 本机设备指纹
 	Machine     string     `json:"machine,omitempty"` // 授权绑定的设备指纹
+	Revoked     bool       `json:"revoked"`           // 服务端已吊销
+	Server      string     `json:"server,omitempty"`  // 授权服务端地址
+	CheckedAt   *time.Time `json:"checkedAt"`         // 最近一次在线校验时间
+	Offline     bool       `json:"offline"`           // 最近一次在线校验失败
 }
 
 // HasFeature 判断当前可用的授权是否包含某项功能。
@@ -44,6 +49,12 @@ type Manager struct {
 	path string
 	pub  *ecdsa.PublicKey
 	now  func() time.Time
+	http *http.Client
+
+	// 在线吊销校验的最近结果（见 revocation.go）
+	revoked   *Revocation
+	checkedAt *time.Time
+	offline   bool
 }
 
 // DefaultPath 返回授权码存放位置（~/.markforge/license.key）。
@@ -58,7 +69,15 @@ func DefaultPath() string {
 // NewManager 创建授权管理器；pub 取客户端内置公钥。
 func NewManager(path string) *Manager {
 	pub, _ := ParsePublicKey(DefaultPublicKeyPEM)
-	return &Manager{path: path, pub: pub, now: time.Now}
+	m := &Manager{
+		path: path,
+		pub:  pub,
+		now:  time.Now,
+		http: &http.Client{Timeout: refreshTimeout},
+	}
+	// 重启后先沿用上次确认的吊销结论，等下一次在线校验再更新
+	m.revoked = loadRevocation(m.revocationPath())
+	return m
 }
 
 // Status 返回当前授权状态（未激活、过期或绑定其他设备时均为试用版）。
@@ -112,6 +131,12 @@ func (m *Manager) statusLocked() Status {
 		exp := l.ExpiresAt
 		st.ExpiresAt = &exp
 	}
+	st.Server = l.Server
+	if m.checkedAt != nil {
+		checked := *m.checkedAt
+		st.CheckedAt = &checked
+	}
+	st.Offline = m.offline
 
 	switch {
 	case errors.Is(verr, ErrExpired):
@@ -121,6 +146,9 @@ func (m *Manager) statusLocked() Status {
 		st.Edition, st.Features = "trial", []string{}
 	case !FingerprintMatches(l.Machine):
 		st.Reason = "授权已绑定其他设备（" + shortFingerprint(l.Machine) + "），当前为试用版"
+	case m.revoked != nil && m.revoked.LicenseID == l.ID:
+		st.Revoked = true
+		st.Reason = "授权已被吊销，当前为试用版"
 	default:
 		st.Trial = false
 		st.Licensed = true
@@ -160,6 +188,11 @@ func (m *Manager) Activate(token string) (Status, error) {
 		return m.Status(), errors.New("无法定位用户目录")
 	}
 	saveErr := writeFileAtomic(m.path, []byte(token))
+	if saveErr == nil && m.revoked != nil && m.revoked.LicenseID != l.ID {
+		// 换了另一份授权，清掉旧授权的吊销记录
+		m.revoked = nil
+		_ = os.Remove(m.revocationPath())
+	}
 	m.mu.Unlock()
 	if saveErr != nil {
 		return m.Status(), fmt.Errorf("保存授权失败: %w", saveErr)
@@ -182,6 +215,11 @@ func (m *Manager) Deactivate() error {
 	if err := os.Remove(m.path); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	// 授权文件已删除，吊销记录一并清理，避免影响后续激活其他授权
+	if p := m.revocationPath(); p != "" {
+		_ = os.Remove(p)
+	}
+	m.revoked = nil
 	return nil
 }
 

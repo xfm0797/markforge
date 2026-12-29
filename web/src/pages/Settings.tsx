@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { api, type LicenseStatus, type SiteConfig } from '../api'
+import { api, onEvent, type LicenseStatus, type SiteConfig } from '../api'
 import { useApp } from '../App'
 
 export default function Settings() {
@@ -11,6 +11,14 @@ export default function Settings() {
   const [license, setLicense] = useState<LicenseStatus | null>(null)
   const [licenseKey, setLicenseKey] = useState('')
   const [activating, setActivating] = useState(false)
+  const [checking, setChecking] = useState(false)
+
+  useEffect(() => {
+    // 后台定时校验可能吊销授权，收到事件后立即刷新界面状态
+    return onEvent((type, payload) => {
+      if (type === 'license.changed') setLicense(payload as LicenseStatus)
+    })
+  }, [])
 
   useEffect(() => {
     api.configGet().then(setCfg).catch((e) => toast((e as Error).message, 'error'))
@@ -65,6 +73,21 @@ export default function Settings() {
       toast((e as Error).message, 'error')
     } finally {
       setActivating(false)
+    }
+  }
+
+  const refreshLicense = async () => {
+    setChecking(true)
+    try {
+      const st = await api.licenseRefresh()
+      setLicense(st)
+      if (st.revoked) toast('该授权已被吊销，已回落为试用版', 'error')
+      else if (st.offline) toast('服务端不可达，暂沿用本地授权状态', 'error')
+      else toast('授权校验通过')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setChecking(false)
     }
   }
 
@@ -206,14 +229,27 @@ export default function Settings() {
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">授权状态</h2>
               <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${
-                license?.licensed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
+                license?.revoked
+                  ? 'bg-red-500/15 text-red-300'
+                  : license?.licensed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
               }`}>
-                {license?.licensed ? (license.edition || 'pro').toUpperCase() : '试用版'}
+                {license?.revoked ? '已吊销' : license?.licensed ? (license.edition || 'pro').toUpperCase() : '试用版'}
               </span>
             </div>
             <p className="mt-2 text-xs text-ink-500">
               {license?.licensed ? '已激活，可部署发布。' : (license?.reason || '尚未激活授权，当前为试用版。')}
             </p>
+            {license?.server && (
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-500">
+                <span>
+                  在线校验：{license.checkedAt ? new Date(license.checkedAt).toLocaleString() : '尚未校验'}
+                  {license.offline ? '（服务端不可达，暂沿用本地授权）' : ''}
+                </span>
+                <button className="btn-outline !px-2 !py-0.5 !text-[11px]" onClick={refreshLicense} disabled={checking}>
+                  {checking ? '校验中…' : '立即校验'}
+                </button>
+              </p>
+            )}
             {license && (
               <dl className="mt-4 grid gap-3 text-xs md:grid-cols-2">
                 <div>
