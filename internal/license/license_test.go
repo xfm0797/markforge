@@ -4,18 +4,26 @@ import (
 	"crypto/ecdsa"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/markforge/markforge/internal/license"
-	"github.com/markforge/markforge/internal/licenseserver"
 )
+
+// devKeyPath 是授权服务端（license-server）自带的开发私钥，
+// 与客户端内置公钥成对；测试直接复用它，避免出现第二份开发密钥。
+var devKeyPath = filepath.Join("..", "..", "license-server", "dev", "private.pem")
 
 func devKey(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
-	priv, err := license.ParsePrivateKey(licenseserver.DevPrivateKeyPEM)
+	data, err := os.ReadFile(devKeyPath)
+	if err != nil {
+		t.Fatalf("读取开发私钥失败（应与 license-server/dev/private.pem 保持一致）: %v", err)
+	}
+	priv, err := license.ParsePrivateKey(string(data))
 	if err != nil {
 		t.Fatalf("解析开发私钥失败: %v", err)
 	}
@@ -177,5 +185,30 @@ func TestManagerExpiredLicense(t *testing.T) {
 	}
 	if st.ExpiresAt == nil {
 		t.Error("应保留到期时间供界面展示")
+	}
+}
+
+// TestPHPSignatureInterop 保证 PHP 授权服务端签发的授权码能被 Go 客户端验签：
+// 两端必须使用相同的曲线、哈希与签名编码（ECDSA P-256 + SHA-256 + ASN.1 DER）。
+func TestPHPSignatureInterop(t *testing.T) {
+	php, err := exec.LookPath("php")
+	if err != nil {
+		t.Skip("未安装 PHP，跳过跨语言验签测试")
+	}
+	script := filepath.Join("..", "..", "license-server", "bin", "sign.php")
+	if _, err := os.Stat(script); err != nil {
+		t.Skip("找不到 license-server/bin/sign.php")
+	}
+	payload := `{"id":"lic_php","edition":"pro","issuedTo":"php@example.com","features":["deploy"]}`
+	out, err := exec.Command(php, script, payload).Output()
+	if err != nil {
+		t.Fatalf("PHP 签发失败: %v", err)
+	}
+	l, err := license.Verify(builtinPub(t), strings.TrimSpace(string(out)), time.Now())
+	if err != nil {
+		t.Fatalf("Go 客户端无法验证 PHP 签发的授权: %v", err)
+	}
+	if l.ID != "lic_php" || l.IssuedTo != "php@example.com" || !l.HasFeature(license.FeatureDeploy) {
+		t.Errorf("授权内容不匹配: %+v", l)
 	}
 }

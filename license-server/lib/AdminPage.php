@@ -1,8 +1,13 @@
-package licenseserver
+<?php
+declare(strict_types=1);
 
-// adminPage 是内置的极简管理页：签发、查看、吊销授权。
-// 只有管理令牌持有者能操作，页面本身不含任何数据。
-const adminPage = `<!DOCTYPE html>
+namespace MarkForge;
+
+/** 内置管理页：签发、查看、吊销授权。页面本身不含任何数据。 */
+function admin_page(): string
+{
+    return <<<'HTML'
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -29,7 +34,7 @@ const adminPage = `<!DOCTYPE html>
 
 <section>
   <h2>管理令牌</h2>
-  <input id="token" type="password" size="48" placeholder="启动服务端时打印的令牌">
+  <input id="token" type="password" size="48" placeholder="config.php 中配置的 admin_token">
   <button onclick="saveToken()">保存在本机</button>
   <span class="muted">令牌只保存在浏览器 localStorage，不会上传。</span>
 </section>
@@ -54,6 +59,8 @@ const adminPage = `<!DOCTYPE html>
 <pre id="out">就绪</pre>
 
 <script>
+// 部署在子目录时也能正确请求接口
+const base = location.pathname.replace(/[^/]*$/, '')
 const $ = (id) => document.getElementById(id)
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 const token = () => $('token').value.trim()
@@ -64,7 +71,7 @@ function saveToken() {
 }
 
 async function apiCall(method, path, body) {
-  const res = await fetch(path, {
+  const res = await fetch(base + path, {
     method,
     headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token()},
     body: body ? JSON.stringify(body) : undefined,
@@ -78,7 +85,7 @@ async function issue() {
   try {
     const features = []
     if ($('fDeploy').checked) features.push('deploy')
-    const {record} = await apiCall('POST', '/api/licenses', {
+    const {record} = await apiCall('POST', 'api/licenses', {
       issuedTo: $('issuedTo').value.trim(),
       edition: $('edition').value,
       features,
@@ -93,7 +100,7 @@ async function issue() {
 
 async function revoke(id, revoked) {
   try {
-    await apiCall('POST', '/api/licenses/revoke', {id, revoked})
+    await apiCall('POST', 'api/licenses/revoke', {id, revoked})
     await load()
   } catch (e) {
     $('out').textContent = '操作失败: ' + e.message
@@ -108,14 +115,14 @@ function copyKey(id) {
 
 async function load() {
   try {
-    const {records} = await apiCall('GET', '/api/licenses')
+    const {records} = await apiCall('GET', 'api/licenses')
     if (!records || !records.length) {
       $('rows').innerHTML = '<tr><td colspan="7" class="muted">暂无授权</td></tr>'
       return
     }
     $('rows').innerHTML = records.map((r) => {
       const l = r.license || {}
-      const exp = l.expiresAt && !l.expiresAt.startsWith('0001') ? l.expiresAt.slice(0, 10) : '永久'
+      const exp = l.expiresAt ? String(l.expiresAt).slice(0, 10) : '永久'
       const state = r.revoked ? '已吊销' : (exp === '永久' || exp >= new Date().toISOString().slice(0, 10) ? '有效' : '已过期')
       const action = r.revoked
         ? '<button onclick="revoke(\'' + esc(l.id) + '\', false)">恢复</button>'
@@ -136,4 +143,5 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 </body>
 </html>
-`
+HTML;
+}

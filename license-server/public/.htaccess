@@ -1,0 +1,13 @@
+# 所有请求交给入口文件处理；Authorization 头需要显式传递给 PHP（FastCGI 下默认会丢）。
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} ^(.*)$
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%1]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# 不要把数据库、私钥等文件暴露出去（正常情况下它们不在 Web 根目录内）
+<FilesMatch "\.(sqlite|pem|db)$">
+  Require all denied
+</FilesMatch>
