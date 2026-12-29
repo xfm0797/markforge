@@ -256,6 +256,23 @@ func (s *Server) register() {
 		}, nil
 	})
 
+	// ---- 授权 ----
+	s.reg("license.status", func(_ json.RawMessage) (any, error) {
+		return a.LicenseStatus(), nil
+	})
+	s.reg("license.activate", func(p json.RawMessage) (any, error) {
+		var v struct {
+			Key string `json:"key"`
+		}
+		if err := decode(p, &v); err != nil {
+			return nil, err
+		}
+		return a.ActivateLicense(v.Key)
+	})
+	s.reg("license.deactivate", func(_ json.RawMessage) (any, error) {
+		return nil, a.DeactivateLicense()
+	})
+
 	// ---- 构建 / 预览 ----
 	s.reg("build.run", func(_ json.RawMessage) (any, error) { return a.Build() })
 	s.reg("server.start", func(p json.RawMessage) (any, error) {

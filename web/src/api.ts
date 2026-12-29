@@ -199,6 +199,17 @@ export interface AppInfo {
   logs: string[]
 }
 
+export interface LicenseStatus {
+  licensed: boolean
+  trial: boolean
+  edition: string
+  features: string[]
+  issuedTo: string
+  issuedAt: string | null
+  expiresAt: string | null
+  reason: string
+}
+
 // ---------------------------------------------------------------------------
 // API 封装
 // ---------------------------------------------------------------------------
@@ -249,4 +260,8 @@ export const api = {
   deployAuthSet: (target: string, token: string) => call('deploy.auth.set', { target, token }),
   deployAuthRemove: (target: string) => call('deploy.auth.remove', { target }),
   deployRun: (target: string) => call<{ url: string; duration: number; logs: string[] }>('deploy.run', { target }),
+
+  licenseStatus: () => call<LicenseStatus>('license.status'),
+  licenseActivate: (key: string) => call<LicenseStatus>('license.activate', { key }),
+  licenseDeactivate: () => call<LicenseStatus | null>('license.deactivate'),
 }

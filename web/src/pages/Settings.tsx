@@ -1,18 +1,27 @@
 import { useEffect, useState } from 'react'
-import { api, type SiteConfig } from '../api'
+import { api, type LicenseStatus, type SiteConfig } from '../api'
 import { useApp } from '../App'
 
 export default function Settings() {
-  const { toast, refreshPreview } = useApp()
+  const { toast, refreshPreview, routeParams } = useApp()
   const [cfg, setCfg] = useState<SiteConfig | null>(null)
   const [raw, setRaw] = useState('')
-  const [tab, setTab] = useState<'form' | 'raw'>('form')
+  const [tab, setTab] = useState<'form' | 'raw' | 'license'>(() => (routeParams.tab === 'license' ? 'license' : 'form'))
   const [saving, setSaving] = useState(false)
+  const [license, setLicense] = useState<LicenseStatus | null>(null)
+  const [licenseKey, setLicenseKey] = useState('')
+  const [activating, setActivating] = useState(false)
 
   useEffect(() => {
     api.configGet().then(setCfg).catch((e) => toast((e as Error).message, 'error'))
     api.configRawGet().then((r) => setRaw(r.raw)).catch(() => {})
+    api.licenseStatus().then(setLicense).catch(() => {})
   }, [toast])
+
+  // 从部署页「前往激活」跳转过来时直接落到授权页签。
+  useEffect(() => {
+    if (routeParams.tab === 'license') setTab('license')
+  }, [routeParams.tab])
 
   const saveForm = async () => {
     if (!cfg) return
@@ -45,6 +54,30 @@ export default function Settings() {
     }
   }
 
+  const activate = async () => {
+    setActivating(true)
+    try {
+      const st = await api.licenseActivate(licenseKey.trim())
+      setLicense(st)
+      setLicenseKey('')
+      toast('授权已激活，部署发布已解锁')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    } finally {
+      setActivating(false)
+    }
+  }
+
+  const deactivate = async () => {
+    try {
+      await api.licenseDeactivate()
+      setLicense(await api.licenseStatus())
+      toast('已停用本机授权')
+    } catch (e) {
+      toast((e as Error).message, 'error')
+    }
+  }
+
   if (!cfg) return <div className="p-6 text-sm text-ink-500">加载中…</div>
 
   const upd = (patch: Partial<SiteConfig>) => setCfg({ ...cfg, ...patch })
@@ -54,7 +87,7 @@ export default function Settings() {
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold tracking-tight">设置</h1>
         <div className="flex items-center gap-1 rounded-lg border border-ink-700 p-0.5">
-          {([['form', '表单'], ['raw', 'config.yaml 原文']] as Array<['form' | 'raw', string]>).map(([k, label]) => (
+          {([['form', '表单'], ['raw', 'config.yaml 原文'], ['license', '授权']] as Array<['form' | 'raw' | 'license', string]>).map(([k, label]) => (
             <button
               key={k}
               className={`rounded-md px-3 py-1 text-xs transition ${tab === k ? 'bg-ink-700 text-ink-100' : 'text-ink-400'}`}
@@ -142,7 +175,7 @@ export default function Settings() {
             {saving ? '保存中…' : '保存全部设置'}
           </button>
         </div>
-      ) : (
+      ) : tab === 'raw' ? (
         <div className="mt-5 max-w-4xl">
           <textarea
             className="input font-mono !text-[12.5px] leading-relaxed"
@@ -157,6 +190,67 @@ export default function Settings() {
             </button>
             <span className="text-xs text-ink-500">保存前会做完整校验，失败不会写盘。</span>
           </div>
+        </div>
+      ) : (
+        <div className="mt-5 max-w-3xl space-y-4">
+          <section className="card p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold">授权状态</h2>
+              <span className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+                license?.licensed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
+              }`}>
+                {license?.licensed ? (license.edition || 'pro').toUpperCase() : '试用版'}
+              </span>
+            </div>
+            <p className="mt-2 text-xs text-ink-500">
+              {license?.licensed ? '已激活，可部署发布。' : (license?.reason || '尚未激活授权，当前为试用版。')}
+            </p>
+            {license && (
+              <dl className="mt-4 grid gap-3 text-xs md:grid-cols-2">
+                <div>
+                  <dt className="text-ink-500">授权给</dt>
+                  <dd className="mt-0.5">{license.issuedTo || '—'}</dd>
+                </div>
+                <div>
+                  <dt className="text-ink-500">版本</dt>
+                  <dd className="mt-0.5">{license.edition}</dd>
+                </div>
+                <div>
+                  <dt className="text-ink-500">功能</dt>
+                  <dd className="mt-0.5">{license.features.length ? license.features.join('、') : '仅本地构建与预览'}</dd>
+                </div>
+                <div>
+                  <dt className="text-ink-500">有效期</dt>
+                  <dd className="mt-0.5">
+                    {license.expiresAt ? new Date(license.expiresAt).toLocaleDateString() : (license.licensed ? '永久' : '—')}
+                  </dd>
+                </div>
+              </dl>
+            )}
+          </section>
+
+          <section className="card p-5">
+            <h2 className="text-sm font-semibold">{license?.licensed ? '更换授权' : '激活授权'}</h2>
+            <textarea
+              className="input mt-3 font-mono !text-[12px]"
+              rows={4}
+              spellCheck={false}
+              placeholder="粘贴授权码（以 MF1. 开头）"
+              value={licenseKey}
+              onChange={(e) => setLicenseKey(e.target.value)}
+            />
+            <div className="mt-3 flex items-center gap-2">
+              <button className="btn-primary" disabled={activating || !licenseKey.trim()} onClick={activate}>
+                {activating ? '校验中…' : '激活'}
+              </button>
+              {license?.licensed && (
+                <button className="btn-outline" onClick={deactivate}>停用本机授权</button>
+              )}
+            </div>
+            <p className="mt-2 text-xs text-ink-500">
+              授权码在本地用内置公钥验签，激活后无需联网。试用版可本地构建与预览，部署发布需要授权。
+            </p>
+          </section>
         </div>
       )}
     </div>

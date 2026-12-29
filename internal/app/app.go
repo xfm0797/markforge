@@ -29,6 +29,7 @@ import (
 	"github.com/markforge/markforge/internal/content"
 	"github.com/markforge/markforge/internal/credentials"
 	"github.com/markforge/markforge/internal/deploy"
+	"github.com/markforge/markforge/internal/license"
 	"github.com/markforge/markforge/internal/markdown"
 	"github.com/markforge/markforge/internal/plugin"
 	"github.com/markforge/markforge/internal/server"
@@ -56,6 +57,7 @@ type App struct {
 	root   string
 	creds  credentials.Store
 	loader *theme.Loader
+	lic    *license.Manager
 
 	mu     sync.RWMutex
 	cfg    *config.Config
@@ -181,6 +183,7 @@ func newApp(root string, cfg *config.Config, emit EventFunc) *App {
 		root:   root,
 		creds:  credentials.New(),
 		loader: &theme.Loader{Dir: filepath.Join(root, "themes"), Builtin: BuiltinThemes},
+		lic:    license.NewManager(license.DefaultPath()),
 		cfg:    cfg,
 		reg:    plugin.NewRegistry(nil),
 		emit:   emit,
@@ -1122,11 +1125,40 @@ func (a *App) RemoveDeployToken(target string) error {
 	return a.creds.Delete(credentials.KeyName(target))
 }
 
+// LicenseStatus 返回本机授权状态（未激活或无效时即试用版）。
+func (a *App) LicenseStatus() license.Status {
+	return a.lic.Status()
+}
+
+// ActivateLicense 校验并保存授权码。
+func (a *App) ActivateLicense(key string) (license.Status, error) {
+	st, err := a.lic.Activate(key)
+	if err != nil {
+		return st, err
+	}
+	a.Logger("info", "授权已激活："+st.Edition)
+	a.emit(Event{Type: "license.changed", Payload: st})
+	return st, nil
+}
+
+// DeactivateLicense 移除本机授权，回到试用版。
+func (a *App) DeactivateLicense() error {
+	if err := a.lic.Deactivate(); err != nil {
+		return err
+	}
+	a.emit(Event{Type: "license.changed", Payload: a.lic.Status()})
+	return nil
+}
+
 // RunDeploy 构建并部署到目标平台，返回结果与日志。
 func (a *App) RunDeploy(target string) (*deploy.Result, error) {
 	d, err := deploy.Get(target)
 	if err != nil {
 		return nil, err
+	}
+	// 部署是授权版功能：试用版只允许本地构建与预览。
+	if !a.lic.Licensed() {
+		return nil, license.ErrTrialRestricted
 	}
 	token, err := a.creds.Get(credentials.KeyName(target))
 	if err != nil {
