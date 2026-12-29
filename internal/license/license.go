@@ -35,6 +35,12 @@ var (
 
 	// ErrTrialRestricted 是试用版访问授权功能时的错误。
 	ErrTrialRestricted = errors.New("试用版不支持部署，请在「设置 → 授权」中激活授权码后重试")
+
+	// ErrWrongMachine 授权码已绑定到其他设备。
+	ErrWrongMachine = errors.New("授权码已绑定其他设备")
+
+	// ErrFeatureMissing 授权有效但不包含所需功能。
+	ErrFeatureMissing = errors.New("当前授权不包含部署权限，请联系服务商升级授权")
 )
 
 // License 是授权载荷，签名后编码成授权码。

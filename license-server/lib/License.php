@@ -106,13 +106,34 @@ final class License
             return ['license' => $license, 'error' => '授权码不属于本产品', 'expired' => false];
         }
         $expires = $license['expiresAt'] ?? null;
-        if (!empty($expires)) {
+        if ($expires !== null && $expires !== '') {
             $ts = strtotime((string) $expires);
-            if ($ts !== false && $ts < ($now ?? time())) {
+            if ($ts === false) {
+                // 无法解析的到期时间不能当作"永久"，否则等于放大权益
+                return $invalid('授权码的到期时间无法解析');
+            }
+            if ($ts < ($now ?? time())) {
                 return ['license' => $license, 'error' => '授权已过期', 'expired' => true];
             }
         }
         return ['license' => $license, 'error' => null, 'expired' => false];
+    }
+
+    /**
+     * 取出授权码中的载荷（不校验签名，仅供服务端读取 id 等字段）。
+     */
+    public static function payload(string $token): ?array
+    {
+        $parts = explode('.', trim($token));
+        if (count($parts) !== 3) {
+            return null;
+        }
+        $raw = self::base64urlDecode($parts[1]);
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        return is_array($data) ? $data : null;
     }
 
     /**

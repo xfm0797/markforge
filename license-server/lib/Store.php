@@ -39,6 +39,8 @@ final class Store
                 created_at TEXT NOT NULL
             )
         SQL);
+        // 列表按签发时间倒序，加索引避免记录变多后全表扫描
+        $this->pdo->exec('CREATE INDEX IF NOT EXISTS idx_licenses_created ON licenses (created_at DESC)');
     }
 
     public function save(array $license, string $token): array
@@ -59,10 +61,13 @@ final class Store
         return $this->get((string) $license['id']);
     }
 
-    /** @return list<array> 按签发时间倒序 */
-    public function all(): array
+    /** @return list<array> 按签发时间倒序，最多返回 $limit 条 */
+    public function all(int $limit = 200): array
     {
-        $rows = $this->pdo->query('SELECT * FROM licenses ORDER BY created_at DESC, id DESC')->fetchAll();
+        $limit = max(1, min($limit, 500));
+        $rows = $this->pdo->query(
+            'SELECT * FROM licenses ORDER BY created_at DESC, id DESC LIMIT ' . $limit
+        )->fetchAll();
         return array_map([$this, 'toRecord'], $rows);
     }
 

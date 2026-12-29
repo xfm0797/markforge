@@ -2,6 +2,7 @@ package license_test
 
 import (
 	"crypto/ecdsa"
+	"encoding/hex"
 	"errors"
 	"os"
 	"os/exec"
@@ -185,6 +186,83 @@ func TestManagerExpiredLicense(t *testing.T) {
 	}
 	if st.ExpiresAt == nil {
 		t.Error("应保留到期时间供界面展示")
+	}
+}
+
+// TestFingerprint 指纹必须稳定、可复现，且不泄露原始系统标识。
+func TestFingerprint(t *testing.T) {
+	first := license.Fingerprint()
+	if len(first) != 32 {
+		t.Fatalf("指纹应为 32 位十六进制，实际 %q", first)
+	}
+	if _, err := hex.DecodeString(first); err != nil {
+		t.Fatalf("指纹应为十六进制: %v", err)
+	}
+	if second := license.Fingerprint(); second != first {
+		t.Errorf("同一进程内指纹应稳定: %q != %q", second, first)
+	}
+}
+
+// TestMachineBinding 绑定指纹的授权只能在本机激活，换设备必须被拒绝且不落盘。
+func TestMachineBinding(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "license.key")
+	m := license.NewManager(path)
+
+	bound, err := license.Sign(devKey(t), &license.License{
+		ID: "lic_fp1", Edition: "pro", Features: []string{license.FeatureDeploy},
+		Machine: license.Fingerprint(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := m.Activate(bound)
+	if err != nil {
+		t.Fatalf("本机绑定的授权应可激活: %v", err)
+	}
+	if !st.Licensed || st.Machine != license.Fingerprint() {
+		t.Fatalf("激活后状态异常: %+v", st)
+	}
+
+	other, err := license.Sign(devKey(t), &license.License{
+		ID: "lic_fp2", Edition: "pro", Machine: strings.Repeat("f", 32),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherPath := filepath.Join(t.TempDir(), "license.key")
+	m2 := license.NewManager(otherPath)
+	if _, err := m2.Activate(other); !errors.Is(err, license.ErrWrongMachine) {
+		t.Fatalf("绑定其他设备的授权应被拒绝，实际: %v", err)
+	}
+	if _, err := os.Stat(otherPath); !os.IsNotExist(err) {
+		t.Error("绑定不匹配时不应写授权文件")
+	}
+
+	// 已写入的授权若绑定指纹不符，状态应回落为试用并给出原因
+	if err := os.WriteFile(otherPath, []byte(other), 0o600); err == nil {
+		st := m2.Status()
+		if st.Licensed || !st.Trial {
+			t.Errorf("绑定不匹配的授权不应生效: %+v", st)
+		}
+		if !strings.Contains(st.Reason, "绑定其他设备") {
+			t.Errorf("应提示已绑定其他设备，实际: %q", st.Reason)
+		}
+	}
+}
+
+// TestStatusHasFeature 功能项必须按授权内容判断，未授权时恒为 false。
+func TestStatusHasFeature(t *testing.T) {
+	trial := license.Status{Trial: true, Features: []string{license.FeatureDeploy}}
+	if trial.HasFeature(license.FeatureDeploy) {
+		t.Error("试用版不应具备任何功能")
+	}
+	licensed := license.Status{Licensed: true, Features: []string{license.FeatureDeploy}}
+	if !licensed.HasFeature(license.FeatureDeploy) {
+		t.Error("已授权应包含 deploy 功能")
+	}
+	noDeploy := license.Status{Licensed: true, Features: []string{}}
+	if noDeploy.HasFeature(license.FeatureDeploy) {
+		t.Error("空功能项不应包含 deploy")
 	}
 }
 

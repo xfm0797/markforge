@@ -13,14 +13,29 @@ import (
 
 // Status 是给界面使用的授权状态视图。
 type Status struct {
-	Licensed  bool       `json:"licensed"`
-	Trial     bool       `json:"trial"`
-	Edition   string     `json:"edition"` // trial / pro / team
-	Features  []string   `json:"features"`
-	IssuedTo  string     `json:"issuedTo"`
-	IssuedAt  *time.Time `json:"issuedAt"`
-	ExpiresAt *time.Time `json:"expiresAt"`
-	Reason    string     `json:"reason"` // 试用时的原因说明
+	Licensed    bool       `json:"licensed"`
+	Trial       bool       `json:"trial"`
+	Edition     string     `json:"edition"` // 未授权时为 trial，否则为授权版本
+	Features    []string   `json:"features"`
+	IssuedTo    string     `json:"issuedTo"`
+	IssuedAt    *time.Time `json:"issuedAt"`
+	ExpiresAt   *time.Time `json:"expiresAt"`
+	Reason      string     `json:"reason"`
+	Fingerprint string     `json:"fingerprint"`       // 本机设备指纹
+	Machine     string     `json:"machine,omitempty"` // 授权绑定的设备指纹
+}
+
+// HasFeature 判断当前可用的授权是否包含某项功能。
+func (s Status) HasFeature(name string) bool {
+	if !s.Licensed {
+		return false
+	}
+	for _, f := range s.Features {
+		if f == name || f == "*" {
+			return true
+		}
+	}
+	return false
 }
 
 // Manager 管理本机授权：读取、校验、激活与停用。
@@ -46,7 +61,7 @@ func NewManager(path string) *Manager {
 	return &Manager{path: path, pub: pub, now: time.Now}
 }
 
-// Status 返回当前授权状态（未激活或无效时即试用版）。
+// Status 返回当前授权状态（未激活、过期或绑定其他设备时均为试用版）。
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -58,84 +73,101 @@ func (m *Manager) Licensed() bool {
 	return m.Status().Licensed
 }
 
-func (m *Manager) trial(reason string) Status {
-	return Status{Trial: true, Edition: "trial", Features: []string{}, Reason: reason}
-}
-
 func (m *Manager) statusLocked() Status {
+	st := Status{Trial: true, Edition: "trial", Features: []string{}, Fingerprint: Fingerprint()}
 	if m.path == "" {
-		return m.trial("无法定位用户目录，当前为试用版")
+		st.Reason = "无法定位用户目录，当前为试用版"
+		return st
 	}
 	data, err := os.ReadFile(m.path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return m.trial("尚未激活授权，当前为试用版")
+			st.Reason = "尚未激活授权，当前为试用版"
+		} else {
+			st.Reason = "读取授权文件失败，当前为试用版"
 		}
-		return m.trial("读取授权文件失败，当前为试用版")
+		return st
 	}
 	if m.pub == nil {
-		return m.trial("客户端未内置验签公钥，当前为试用版")
+		st.Reason = "客户端未内置验签公钥，当前为试用版"
+		return st
 	}
-	l, err := Verify(m.pub, string(data), m.now())
-	if err != nil && !errors.Is(err, ErrExpired) {
-		return m.trial("授权码无效，当前为试用版")
-	}
+	l, verr := Verify(m.pub, string(data), m.now())
 	if l == nil {
-		return m.trial("授权码无效，当前为试用版")
+		st.Reason = "授权码无效，当前为试用版"
+		return st
 	}
-	st := Status{
-		Licensed:  err == nil,
-		Edition:   l.Edition,
-		Features:  l.Features,
-		IssuedTo:  l.IssuedTo,
-		IssuedAt:  &l.IssuedAt,
-		ExpiresAt: nil,
+
+	// 签名有效：先填授权内容，便于界面解释"为什么仍是试用版"。
+	st.Edition = l.Edition
+	if st.Edition == "" {
+		st.Edition = "trial"
 	}
-	if st.Features == nil {
-		st.Features = []string{}
-	}
+	st.Features = append([]string{}, l.Features...)
+	st.IssuedTo = l.IssuedTo
+	issued := l.IssuedAt
+	st.IssuedAt = &issued
+	st.Machine = l.Machine
 	if !l.ExpiresAt.IsZero() {
 		exp := l.ExpiresAt
 		st.ExpiresAt = &exp
 	}
-	if err != nil {
-		// 签名有效但已过期：保留授权内容，便于展示到期时间。
-		st.Edition = "trial"
-		st.Trial = true
-		st.Licensed = false
+
+	switch {
+	case errors.Is(verr, ErrExpired):
 		st.Reason = "授权已于 " + l.ExpiresAt.Format("2006-01-02") + " 过期，当前为试用版"
+	case verr != nil:
+		st.Reason = "授权码无效，当前为试用版"
+		st.Edition, st.Features = "trial", []string{}
+	case !FingerprintMatches(l.Machine):
+		st.Reason = "授权已绑定其他设备（" + shortFingerprint(l.Machine) + "），当前为试用版"
+	default:
+		st.Trial = false
+		st.Licensed = true
 	}
 	return st
 }
 
 // Activate 校验并保存授权码。
+//
+// 授权若绑定了设备指纹，只允许在本机激活；不匹配时不落盘。
 func (m *Manager) Activate(token string) (Status, error) {
+	token = strings.TrimSpace(token)
 	m.mu.Lock()
+	if token == "" {
+		m.mu.Unlock()
+		return m.Status(), ErrInvalid
+	}
 	if m.pub == nil {
 		m.mu.Unlock()
 		return m.Status(), errors.New("客户端未内置验签公钥")
 	}
-	l, err := Verify(m.pub, token, m.now())
-	if err != nil && !errors.Is(err, ErrExpired) {
-		m.mu.Unlock()
-		return m.Status(), err
-	}
+	l, verr := Verify(m.pub, token, m.now())
 	if l == nil {
 		m.mu.Unlock()
-		return m.Status(), ErrInvalid
+		if verr == nil {
+			verr = ErrInvalid
+		}
+		return m.Status(), verr
+	}
+	if !FingerprintMatches(l.Machine) {
+		bound := l.Machine
+		m.mu.Unlock()
+		return m.Status(), fmt.Errorf("%w（绑定指纹 %s）", ErrWrongMachine, shortFingerprint(bound))
 	}
 	if m.path == "" {
 		m.mu.Unlock()
 		return m.Status(), errors.New("无法定位用户目录")
 	}
-	saveErr := writeFileAtomic(m.path, []byte(strings.TrimSpace(token)))
+	saveErr := writeFileAtomic(m.path, []byte(token))
 	m.mu.Unlock()
 	if saveErr != nil {
 		return m.Status(), fmt.Errorf("保存授权失败: %w", saveErr)
 	}
 	st := m.Status()
-	if err != nil {
-		return st, err
+	if verr != nil {
+		// 签名有效但已过期：落盘便于展示到期时间，同时返回过期错误提示用户。
+		return st, verr
 	}
 	return st, nil
 }

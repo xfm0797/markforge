@@ -45,14 +45,15 @@ function admin_page(): string
   <select id="edition"><option value="pro">pro</option><option value="team">team</option></select>
   <label><input id="fDeploy" type="checkbox" checked> deploy</label>
   <input id="days" type="number" min="0" value="365" style="width:110px" title="有效期（天），0 表示永久">
+  <input id="fMachine" size="34" placeholder="绑定设备指纹（留空则不绑定）" title="客户端「设置 → 授权」里可复制设备指纹">
   <button class="primary" onclick="issue()">签发</button>
 </section>
 
 <section>
   <h2>授权列表 <button onclick="load()">刷新</button></h2>
   <table>
-    <thead><tr><th>ID</th><th>授权给</th><th>版本</th><th>到期</th><th>状态</th><th>授权码</th><th></th></tr></thead>
-    <tbody id="rows"><tr><td colspan="7" class="muted">尚未加载</td></tr></tbody>
+    <thead><tr><th>ID</th><th>授权给</th><th>版本</th><th>设备</th><th>到期</th><th>状态</th><th>授权码</th><th></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="8" class="muted">尚未加载</td></tr></tbody>
   </table>
 </section>
 
@@ -90,6 +91,7 @@ async function issue() {
       edition: $('edition').value,
       features,
       days: Number($('days').value) || 0,
+      machine: $('fMachine').value.trim(),
     })
     $('out').textContent = '签发成功，请把下面的授权码发给用户：\n\n' + record.key
     await load()
@@ -115,20 +117,24 @@ function copyKey(id) {
 
 async function load() {
   try {
-    const {records} = await apiCall('GET', 'api/licenses')
+    const {records} = await apiCall('GET', 'api/licenses?limit=200')
     if (!records || !records.length) {
-      $('rows').innerHTML = '<tr><td colspan="7" class="muted">暂无授权</td></tr>'
+      $('rows').innerHTML = '<tr><td colspan="8" class="muted">暂无授权</td></tr>'
       return
     }
     $('rows').innerHTML = records.map((r) => {
       const l = r.license || {}
       const exp = l.expiresAt ? String(l.expiresAt).slice(0, 10) : '永久'
       const state = r.revoked ? '已吊销' : (exp === '永久' || exp >= new Date().toISOString().slice(0, 10) ? '有效' : '已过期')
+      const machine = l.machine
+        ? '<span title="' + esc(l.machine) + '"><code>' + esc(String(l.machine).slice(0, 8)) + '…</code></span>'
+        : '<span class="muted">不绑定</span>'
       const action = r.revoked
         ? '<button onclick="revoke(\'' + esc(l.id) + '\', false)">恢复</button>'
         : '<button onclick="revoke(\'' + esc(l.id) + '\', true)">吊销</button>'
       return '<tr><td><code>' + esc(l.id) + '</code></td><td>' + esc(l.issuedTo) + '</td><td>' + esc(l.edition) +
-        '</td><td>' + esc(exp) + '</td><td>' + esc(state) + '</td><td><code id="k-' + esc(l.id) + '">' + esc(r.key) +
+        '</td><td>' + machine + '</td><td>' + esc(exp) + '</td><td>' + esc(state) +
+        '</td><td><code id="k-' + esc(l.id) + '">' + esc(r.key) +
         '</code></td><td><button onclick="copyKey(\'' + esc(l.id) + '\')">复制</button>' + action + '</td></tr>'
     }).join('')
   } catch (e) {

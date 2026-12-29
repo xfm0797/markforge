@@ -208,6 +208,10 @@ export interface LicenseStatus {
   issuedAt: string | null
   expiresAt: string | null
   reason: string
+  /** 本机设备指纹（32 位十六进制），用于绑定授权 */
+  fingerprint: string
+  /** 授权绑定的设备指纹；为空表示未绑定 */
+  machine?: string
 }
 
 // ---------------------------------------------------------------------------

@@ -1157,8 +1157,10 @@ func (a *App) RunDeploy(target string) (*deploy.Result, error) {
 		return nil, err
 	}
 	// 部署是授权版功能：试用版只允许本地构建与预览。
-	if !a.lic.Licensed() {
+	if st := a.lic.Status(); !st.Licensed {
 		return nil, license.ErrTrialRestricted
+	} else if !st.HasFeature(license.FeatureDeploy) {
+		return nil, license.ErrFeatureMissing
 	}
 	token, err := a.creds.Get(credentials.KeyName(target))
 	if err != nil {

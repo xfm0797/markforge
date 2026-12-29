@@ -68,6 +68,15 @@ export default function Settings() {
     }
   }
 
+  const copyFingerprint = async (fp: string) => {
+    try {
+      await navigator.clipboard.writeText(fp)
+      toast('设备指纹已复制，可发给服务商绑定授权')
+    } catch {
+      toast('复制失败，请手动选中复制', 'error')
+    }
+  }
+
   const deactivate = async () => {
     try {
       await api.licenseDeactivate()
@@ -212,6 +221,12 @@ export default function Settings() {
                   <dd className="mt-0.5">{license.issuedTo || '—'}</dd>
                 </div>
                 <div>
+                  <dt className="text-ink-500">绑定设备</dt>
+                  <dd className="mt-0.5" title={license.machine || ''}>
+                    {license.machine ? license.machine.slice(0, 8) + '…' : '未绑定'}
+                  </dd>
+                </div>
+                <div>
                   <dt className="text-ink-500">版本</dt>
                   <dd className="mt-0.5">{license.edition}</dd>
                 </div>
@@ -226,6 +241,16 @@ export default function Settings() {
                   </dd>
                 </div>
               </dl>
+            )}
+            {license?.fingerprint && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-ink-500">本机设备指纹</span>
+                <code className="rounded bg-ink-800 px-2 py-0.5 font-mono text-[11px] text-ink-200">{license.fingerprint}</code>
+                <button className="btn-outline !px-2 !py-1 !text-[11px]" onClick={() => copyFingerprint(license.fingerprint)}>
+                  复制
+                </button>
+                <span className="text-ink-500">需要绑定设备时，把指纹提供给服务商</span>
+              </div>
             )}
           </section>
 

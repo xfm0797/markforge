@@ -34,6 +34,9 @@ if (!is_file($configFile)) {
     fail(500, '缺少配置文件：请复制 config.example.php 为 config.php 并填写');
 }
 $config = require $configFile;
+if (!is_array($config)) {
+    fail(500, 'config.php 必须返回配置数组');
+}
 
 $adminToken = trim((string) ($config['admin_token'] ?? ''));
 if ($adminToken === '' || $adminToken === 'CHANGE_ME') {
@@ -68,6 +71,11 @@ $path = route_path();
 if (($path === '/' || $path === '/index.php') && $method === 'GET') {
     header('Content-Type: text/html; charset=utf-8');
     header('Cache-Control: no-store');
+    // 管理页只有内联样式与脚本，收紧 CSP，避免任何外链与内嵌框架
+    header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
+    header('X-Frame-Options: DENY');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: no-referrer');
     echo MarkForge\admin_page();
     exit;
 }
@@ -83,7 +91,8 @@ if ($path === '/api/licenses' && $method === 'POST') {
 
 if ($path === '/api/licenses' && $method === 'GET') {
     require_admin($adminToken);
-    json_out(200, ['records' => $store->all()]);
+    $limit = (int) ($_GET['limit'] ?? 200);
+    json_out(200, ['records' => $store->all($limit)]);
 }
 
 if ($path === '/api/licenses/revoke' && $method === 'POST') {
@@ -120,6 +129,13 @@ function issue(Store $store, string $privateKeyPem): void
     }
     $features = array_values(array_map('strval', $features));
 
+    // 设备指纹由客户端「设置 → 授权」展示，32 位十六进制；
+    // 留空表示不绑定设备，授权码可在任意机器激活。
+    $machine = trim((string) ($req['machine'] ?? ''));
+    if ($machine !== '' && preg_match('/^[a-f0-9]{32}$/i', $machine) !== 1) {
+        json_out(400, ['error' => 'machine 必须是 32 位十六进制设备指纹']);
+    }
+
     $license = [
         'id'       => 'lic_' . bin2hex(random_bytes(8)),
         'product'  => License::PRODUCT,
@@ -131,24 +147,25 @@ function issue(Store $store, string $privateKeyPem): void
     if ($days > 0) {
         $license['expiresAt'] = gmdate('Y-m-d\TH:i:s\Z', time() + $days * 86400);
     }
-    if (!empty($req['machine'])) {
-        $license['machine'] = (string) $req['machine'];
+    if ($machine !== '') {
+        $license['machine'] = strtolower($machine);
     }
 
     try {
         $token = License::sign($privateKeyPem, $license);
     } catch (Throwable $e) {
-        json_out(500, ['error' => '签发失败: ' . $e->getMessage()]);
+        error_log('markforge-license: 签发失败: ' . $e->getMessage());
+        json_out(500, ['error' => '签发失败，请查看服务端日志']);
     }
 
     // 以签名后的载荷为准入库（sign 会补齐 product/issuedAt 等字段）
-    $parts = explode('.', $token);
-    $payload = json_decode((string) License::base64urlDecode($parts[1]), true) ?: $license;
+    $payload = License::payload($token) ?? $license;
 
     try {
         $record = $store->save($payload, $token);
     } catch (Throwable $e) {
-        json_out(500, ['error' => '保存授权记录失败: ' . $e->getMessage()]);
+        error_log('markforge-license: 保存授权失败: ' . $e->getMessage());
+        json_out(500, ['error' => '保存授权记录失败，请查看服务端日志']);
     }
     json_out(201, ['record' => $record]);
 }
@@ -187,6 +204,8 @@ function verify_license(Store $store, string $publicKeyPem): void
     ];
     if ($result['license'] !== null) {
         $resp['license'] = $result['license'];
+        // 是否绑定设备：离线客户端自行校验，这里显式回给客服人员判断
+        $resp['machineBound'] = !empty($result['license']['machine']);
     }
     if ($result['error'] !== null) {
         $resp['reason'] = $result['error'];
