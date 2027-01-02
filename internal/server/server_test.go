@@ -123,6 +123,9 @@ func TestWebSocketAfterRestart(t *testing.T) {
 	defer s.Stop()
 	conn := dial()
 	defer conn.Close()
+	// 客户端握手完成与 Hub 注册不是同一个瞬间：Dial 返回后服务端可能还没把
+	// 连接放进 Hub，此时立即广播会丢事件（CI 上偶发超时）。
+	waitHubClients(t, s)
 	s.broadcast("restart-ok", nil)
 	if err := conn.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 		t.Fatal(err)
@@ -140,6 +143,22 @@ func TestWebSocketAfterRestart(t *testing.T) {
 	if msg.Event != "restart-ok" {
 		t.Errorf("事件类型错误: %q", msg.Event)
 	}
+}
+
+// waitHubClients 等待 Hub 完成客户端注册，消除 Dial 返回与注册之间的竞态。
+func waitHubClients(t *testing.T, s *Server) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		hub := s.hub
+		s.mu.Unlock()
+		if hub != nil && hub.count() > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("WebSocket 客户端未在超时前注册到 Hub")
 }
 
 func TestDraftToggle(t *testing.T) {

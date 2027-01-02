@@ -88,6 +88,13 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 	}()
 }
 
+// count 返回当前已注册的客户端数量，供测试等待连接就绪。
+func (h *Hub) count() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.clients)
+}
+
 // Broadcast 向所有客户端推送 {"event":...,"payload":...}。
 func (h *Hub) Broadcast(event string, payload any) {
 	data, err := json.Marshal(map[string]any{"event": event, "payload": payload})
