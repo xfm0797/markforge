@@ -22,9 +22,9 @@ if (!is_array($payload)) {
     exit(1);
 }
 
-$keyPath = $argv[2] ?? dirname(__DIR__) . '/dev/private.pem';
+$keyPath = $argv[2] ?? dirname(__DIR__) . '/keys/private.pem';
 if (!is_file($keyPath)) {
-    fwrite(STDERR, "私钥不存在: {$keyPath}\n");
+    fwrite(STDERR, "私钥不存在: {$keyPath}\n请先执行 php bin/genkey.php keys 生成密钥对，或用第二个参数指定私钥路径。\n");
     exit(1);
 }
 

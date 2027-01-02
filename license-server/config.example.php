@@ -9,9 +9,9 @@ return [
     // 建议用 `openssl rand -hex 24` 生成；下面这个占位值会被服务端拒绝启动。
     'admin_token' => getenv('MF_LICENSE_ADMIN_TOKEN') ?: 'CHANGE_ME',
 
-    // 签发私钥（ECDSA P-256 PEM）。生产环境用 `php bin/genkey.php` 生成后指向 private.pem；
-    // 默认指向仓库内的开发密钥，只用于本地联调。
-    'private_key_path' => __DIR__ . '/dev/private.pem',
+    // 签发私钥（ECDSA P-256 PEM）。仓库不携带私钥，请先执行
+    // `php bin/genkey.php keys` 生成，公钥替换到客户端 internal/license/keys.go。
+    'private_key_path' => __DIR__ . '/keys/private.pem',
 
     // SQLite 数据文件，所在目录需要 PHP 进程可写
     'db_path' => __DIR__ . '/storage/licenses.sqlite',

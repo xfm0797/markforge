@@ -1,9 +1,11 @@
-开发用密钥对（**仅用于本地联调，生产必须替换**）。
+本目录只保留默认发布用的公钥（public.pem），与客户端
+internal/license/keys.go 的 DefaultPublicKeyPEM 成对，仓库不携带签发自用的私钥。
 
-- private.pem 与客户端内置的 license.DefaultPublicKeyPEM 成对，
-  config.example.php 默认指向它，保证开箱即可跑通「签发 → 激活」。
-- 生产环境执行 `php bin/genkey.php <目录>` 生成新密钥，
-  私钥只放在服务端并用 config.php 的 private_key_path 指向，
-  公钥替换客户端 internal/license/keys.go 的 DefaultPublicKeyPEM 后重新构建。
+部署授权服务端时：
 
-任何人拿到本仓库即可用这份私钥自签授权，切勿在正式发布中使用。
+1. 执行 `php bin/genkey.php keys` 生成新的密钥对（keys/ 已被 .gitignore 忽略）；
+2. 私钥留在服务端，路径写入 config.php 的 private_key_path；
+3. 用生成的 public.pem 替换客户端 internal/license/keys.go 的
+   DefaultPublicKeyPEM 后重新构建客户端。
+
+注意：更换密钥后旧授权码将无法验签，已有授权需要重新签发。

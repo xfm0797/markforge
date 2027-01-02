@@ -9,8 +9,9 @@ import (
 
 // DefaultPublicKeyPEM 是客户端内置的验签公钥。
 //
-// 这是开发/默认发布密钥：生产环境请用 `php license-server/bin/genkey.php <dir>`
-// 生成自己的密钥对，私钥交给授权服务端（config.php 的 private_key_path），
+// 仓库只携带公钥，不包含对应的签发私钥。部署授权服务端时请用
+// `php license-server/bin/genkey.php <dir>` 生成自己的密钥对，
+// 私钥交给授权服务端（config.php 的 private_key_path），
 // 并用生成的 public.pem 替换本常量后重新构建客户端。
 const DefaultPublicKeyPEM = `-----BEGIN PUBLIC KEY-----
 MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEb8tdUObJyEvuScpVPox2Pc+A5jVD

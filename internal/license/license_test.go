@@ -3,7 +3,11 @@ package license_test
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,73 +23,76 @@ import (
 	"github.com/markforge/markforge/internal/license"
 )
 
-// devKeyPath 是授权服务端（license-server）自带的开发私钥，
-// 与客户端内置公钥成对；测试直接复用它，避免出现第二份开发密钥。
-var devKeyPath = filepath.Join("..", "..", "license-server", "dev", "private.pem")
+var (
+	testKeyOnce sync.Once
+	testKey     *ecdsa.PrivateKey
+	testKeyErr  error
+)
 
-func devKey(t *testing.T) *ecdsa.PrivateKey {
+// testPrivateKey 返回测试进程内共享的临时密钥，避免依赖仓库中的私钥文件。
+func testPrivateKey(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
-	data, err := os.ReadFile(devKeyPath)
-	if err != nil {
-		t.Fatalf("读取开发私钥失败（应与 license-server/dev/private.pem 保持一致）: %v", err)
+	testKeyOnce.Do(func() {
+		testKey, testKeyErr = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	})
+	if testKeyErr != nil {
+		t.Fatalf("生成测试密钥失败: %v", testKeyErr)
 	}
-	priv, err := license.ParsePrivateKey(string(data))
-	if err != nil {
-		t.Fatalf("解析开发私钥失败: %v", err)
-	}
-	return priv
+	return testKey
 }
 
-func builtinPub(t *testing.T) *ecdsa.PublicKey {
-	t.Helper()
-	pub, err := license.ParsePublicKey(license.DefaultPublicKeyPEM)
-	if err != nil {
-		t.Fatalf("解析内置公钥失败: %v", err)
-	}
-	return pub
+func testPublicKey(t *testing.T) *ecdsa.PublicKey {
+	return &testPrivateKey(t).PublicKey
 }
 
-// TestDevKeyMatchesClientKey 开发私钥必须与客户端内置公钥成对，
-// 否则本地起的授权服务端签出来的码在客户端一律验签失败。
-func TestDevKeyMatchesClientKey(t *testing.T) {
-	key, err := license.Sign(devKey(t), &license.License{ID: "lic_1", Edition: "pro", Features: []string{license.FeatureDeploy}})
+// newTestManager 构造使用临时测试密钥的管理器，避免依赖仓库中的私钥。
+func newTestManager(t *testing.T, path string) *license.Manager {
+	t.Helper()
+	m := license.NewManager(path)
+	license.SetManagerPublicKeyForTest(m, testPublicKey(t))
+	return m
+}
+
+// writePrivateKeyPEM 把测试私钥写成临时 PEM，供 PHP 签发脚本使用。
+func writePrivateKeyPEM(t *testing.T, priv *ecdsa.PrivateKey) string {
+	t.Helper()
+	der, err := x509.MarshalECPrivateKey(priv)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("编码测试私钥失败: %v", err)
 	}
-	l, err := license.Verify(builtinPub(t), key, time.Now())
-	if err != nil {
-		t.Fatalf("内置公钥无法验证开发私钥签发的授权: %v", err)
+	data := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der})
+	path := filepath.Join(t.TempDir(), "private.pem")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatalf("写入测试私钥失败: %v", err)
 	}
-	if l.ID != "lic_1" || !l.HasFeature(license.FeatureDeploy) {
-		t.Errorf("授权内容不匹配: %+v", l)
-	}
+	return path
 }
 
 func TestVerifyTampered(t *testing.T) {
-	token, err := license.Sign(devKey(t), &license.License{ID: "lic_2", Edition: "pro"})
+	token, err := license.Sign(testPrivateKey(t), &license.License{ID: "lic_2", Edition: "pro"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	parts := strings.Split(token, ".")
 	// 改动载荷（模拟用户手工改到期时间）
 	tampered := parts[0] + "." + parts[1][:len(parts[1])-2] + "AA" + "." + parts[2]
-	if _, err := license.Verify(builtinPub(t), tampered, time.Now()); !errors.Is(err, license.ErrSignature) {
+	if _, err := license.Verify(testPublicKey(t), tampered, time.Now()); !errors.Is(err, license.ErrSignature) {
 		t.Errorf("篡改载荷应报签名错误，实际: %v", err)
 	}
-	if _, err := license.Verify(builtinPub(t), "not-a-token", time.Now()); !errors.Is(err, license.ErrInvalid) {
+	if _, err := license.Verify(testPublicKey(t), "not-a-token", time.Now()); !errors.Is(err, license.ErrInvalid) {
 		t.Errorf("非法格式应报格式错误，实际: %v", err)
 	}
 }
 
 func TestVerifyExpired(t *testing.T) {
-	token, err := license.Sign(devKey(t), &license.License{
+	token, err := license.Sign(testPrivateKey(t), &license.License{
 		ID: "lic_3", Edition: "pro",
 		ExpiresAt: time.Now().Add(-24 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := license.Verify(builtinPub(t), token, time.Now())
+	l, err := license.Verify(testPublicKey(t), token, time.Now())
 	if !errors.Is(err, license.ErrExpired) {
 		t.Fatalf("应报过期，实际: %v", err)
 	}
@@ -94,11 +102,11 @@ func TestVerifyExpired(t *testing.T) {
 }
 
 func TestVerifyWrongProduct(t *testing.T) {
-	token, err := license.Sign(devKey(t), &license.License{ID: "lic_4", Product: "other"})
+	token, err := license.Sign(testPrivateKey(t), &license.License{ID: "lic_4", Product: "other"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := license.Verify(builtinPub(t), token, time.Now()); !errors.Is(err, license.ErrWrongProduct) {
+	if _, err := license.Verify(testPublicKey(t), token, time.Now()); !errors.Is(err, license.ErrWrongProduct) {
 		t.Errorf("应报产品不匹配，实际: %v", err)
 	}
 }
@@ -106,7 +114,7 @@ func TestVerifyWrongProduct(t *testing.T) {
 // TestManagerLifecycle 试用 → 激活 → 停用 的完整链路，且授权文件权限为 0600。
 func TestManagerLifecycle(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "license.key")
-	m := license.NewManager(path)
+	m := newTestManager(t, path)
 
 	st := m.Status()
 	if st.Licensed || !st.Trial || st.Edition != "trial" {
@@ -116,7 +124,7 @@ func TestManagerLifecycle(t *testing.T) {
 		t.Error("未激活时 Licensed 应为 false")
 	}
 
-	token, err := license.Sign(devKey(t), &license.License{
+	token, err := license.Sign(testPrivateKey(t), &license.License{
 		ID: "lic_5", Edition: "pro", Features: []string{license.FeatureDeploy}, IssuedTo: "张三",
 	})
 	if err != nil {
@@ -142,7 +150,7 @@ func TestManagerLifecycle(t *testing.T) {
 	}
 
 	// 重新创建 Manager（模拟重启）后仍可读取
-	if !license.NewManager(path).Licensed() {
+	if !newTestManager(t, path).Licensed() {
 		t.Error("重启后应保持已授权")
 	}
 
@@ -159,7 +167,7 @@ func TestManagerLifecycle(t *testing.T) {
 
 func TestManagerRejectsInvalid(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "license.key")
-	m := license.NewManager(path)
+	m := newTestManager(t, path)
 	if _, err := m.Activate("MF1.bad.bad"); !errors.Is(err, license.ErrSignature) {
 		t.Errorf("非法授权码应被拒绝，实际: %v", err)
 	}
@@ -171,8 +179,8 @@ func TestManagerRejectsInvalid(t *testing.T) {
 // TestManagerExpiredLicense 过期授权保存下来也只算试用，并且提示到期时间。
 func TestManagerExpiredLicense(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "license.key")
-	m := license.NewManager(path)
-	token, err := license.Sign(devKey(t), &license.License{
+	m := newTestManager(t, path)
+	token, err := license.Sign(testPrivateKey(t), &license.License{
 		ID: "lic_6", Edition: "pro", ExpiresAt: time.Now().Add(-time.Hour),
 	})
 	if err != nil {
@@ -210,9 +218,9 @@ func TestFingerprint(t *testing.T) {
 // TestMachineBinding 绑定指纹的授权只能在本机激活，换设备必须被拒绝且不落盘。
 func TestMachineBinding(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "license.key")
-	m := license.NewManager(path)
+	m := newTestManager(t, path)
 
-	bound, err := license.Sign(devKey(t), &license.License{
+	bound, err := license.Sign(testPrivateKey(t), &license.License{
 		ID: "lic_fp1", Edition: "pro", Features: []string{license.FeatureDeploy},
 		Machine: license.Fingerprint(),
 	})
@@ -227,14 +235,14 @@ func TestMachineBinding(t *testing.T) {
 		t.Fatalf("激活后状态异常: %+v", st)
 	}
 
-	other, err := license.Sign(devKey(t), &license.License{
+	other, err := license.Sign(testPrivateKey(t), &license.License{
 		ID: "lic_fp2", Edition: "pro", Machine: strings.Repeat("f", 32),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	otherPath := filepath.Join(t.TempDir(), "license.key")
-	m2 := license.NewManager(otherPath)
+	m2 := newTestManager(t, otherPath)
 	if _, err := m2.Activate(other); !errors.Is(err, license.ErrWrongMachine) {
 		t.Fatalf("绑定其他设备的授权应被拒绝，实际: %v", err)
 	}
@@ -287,8 +295,8 @@ func TestOnlineRevocation(t *testing.T) {
 	defer srv.Close()
 
 	path := filepath.Join(t.TempDir(), "license.key")
-	m := license.NewManager(path)
-	token, err := license.Sign(devKey(t), &license.License{
+	m := newTestManager(t, path)
+	token, err := license.Sign(testPrivateKey(t), &license.License{
 		ID: "lic_online", Edition: "pro", Features: []string{license.FeatureDeploy}, Server: srv.URL,
 	})
 	if err != nil {
@@ -319,7 +327,7 @@ func TestOnlineRevocation(t *testing.T) {
 	}
 
 	// 重启后沿用落盘的吊销结论
-	m2 := license.NewManager(path)
+	m2 := newTestManager(t, path)
 	if st2 := m2.Status(); st2.Licensed || !st2.Revoked {
 		t.Errorf("重启后应保持吊销状态: %+v", st2)
 	}
@@ -356,11 +364,12 @@ func TestPHPSignatureInterop(t *testing.T) {
 		t.Skip("找不到 license-server/bin/sign.php")
 	}
 	payload := `{"id":"lic_php","edition":"pro","issuedTo":"php@example.com","features":["deploy"]}`
-	out, err := exec.Command(php, script, payload).Output()
+	keyPath := writePrivateKeyPEM(t, testPrivateKey(t))
+	out, err := exec.Command(php, script, payload, keyPath).Output()
 	if err != nil {
 		t.Fatalf("PHP 签发失败: %v", err)
 	}
-	l, err := license.Verify(builtinPub(t), strings.TrimSpace(string(out)), time.Now())
+	l, err := license.Verify(testPublicKey(t), strings.TrimSpace(string(out)), time.Now())
 	if err != nil {
 		t.Fatalf("Go 客户端无法验证 PHP 签发的授权: %v", err)
 	}
