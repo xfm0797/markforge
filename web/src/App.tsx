@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
-import { api, onEvent, type BuildResult, type ServerStatus } from './api'
+import { api, onEvent, type BuildResult, type LicenseStatus, type ServerStatus } from './api'
 import Dashboard from './pages/Dashboard'
 import Posts from './pages/Posts'
 import Editor from './pages/Editor'
@@ -32,6 +32,7 @@ export default function App() {
   const [preview, setPreview] = useState<ServerStatus | null>(null)
   const [lastBuild, setLastBuild] = useState<BuildResult | null>(null)
   const [building, setBuilding] = useState(false)
+  const [license, setLicense] = useState<LicenseStatus | null>(null)
   const [toastMsg, setToastMsg] = useState<{ msg: string; kind: 'ok' | 'error' } | null>(null)
 
   const toast = useCallback((msg: string, kind: 'ok' | 'error' = 'ok') => {
@@ -45,10 +46,14 @@ export default function App() {
 
   useEffect(() => {
     refreshPreview()
+    api.licenseStatus().then(setLicense).catch(() => {})
     const off = onEvent((type, payload) => {
       switch (type) {
         case 'server.status':
           setPreview(payload as ServerStatus)
+          break
+        case 'license.changed':
+          setLicense(payload as LicenseStatus)
           break
         case 'build.done':
           setBuilding(false)
@@ -141,7 +146,18 @@ export default function App() {
               </button>
             ))}
           </nav>
-          <div className="text-[10px] text-ink-500">v0.1.0</div>
+          <div className="flex flex-col items-center gap-1.5">
+            {license && !license.licensed && (
+              <button
+                onClick={() => navigate('settings')}
+                title={license.reason || '当前为试用版，点击激活'}
+                className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 hover:bg-amber-500/25"
+              >
+                试用版
+              </button>
+            )}
+            <div className="text-[10px] text-ink-500">v0.1.0</div>
+          </div>
         </aside>
 
         {/* 主区域 */}

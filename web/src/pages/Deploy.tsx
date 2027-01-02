@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, onEvent, type DeployTarget } from '../api'
+import { api, onEvent, type DeployTarget, type LicenseStatus } from '../api'
 import { useApp } from '../App'
 
 export default function Deploy() {
-  const { toast, building } = useApp()
+  const { toast, building, navigate } = useApp()
+  const [license, setLicense] = useState<LicenseStatus | null>(null)
   const [targets, setTargets] = useState<DeployTarget[]>([])
   const [values, setValues] = useState<Record<string, Record<string, unknown>>>({})
   const [tokens, setTokens] = useState<Record<string, string>>({})
@@ -22,6 +23,9 @@ export default function Deploy() {
     }).catch((e) => toast((e as Error).message, 'error'))
   }
   useEffect(load, [toast])
+  useEffect(() => {
+    api.licenseStatus().then(setLicense).catch(() => {})
+  }, [])
 
   useEffect(() => {
     const off = onEvent((type, payload) => {
@@ -108,6 +112,16 @@ export default function Deploy() {
       <p className="mt-1 text-xs text-ink-500">
         部署 = 生产构建（自动排除草稿）→ 上传平台 → 返回预览链接。Token 保存在系统凭据库，不写入配置文件。
       </p>
+
+      {license && !license.licensed && (
+        <div className="mt-4 flex items-center gap-2 rounded-lg border border-amber-800/60 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          <span className="font-medium">试用版</span>
+          <span className="text-amber-200/80">{license.reason || '尚未激活授权'}。部署发布需要授权码。</span>
+          <button className="ml-auto text-blue-300 hover:text-blue-200" onClick={() => navigate('settings', { tab: 'license' })}>
+            前往激活 →
+          </button>
+        </div>
+      )}
 
       <div className="mt-5 grid gap-3 lg:grid-cols-2">
         {targets.map((t) => (

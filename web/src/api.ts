@@ -199,6 +199,29 @@ export interface AppInfo {
   logs: string[]
 }
 
+export interface LicenseStatus {
+  licensed: boolean
+  trial: boolean
+  edition: string
+  features: string[]
+  issuedTo: string
+  issuedAt: string | null
+  expiresAt: string | null
+  reason: string
+  /** 本机设备指纹（32 位十六进制），用于绑定授权 */
+  fingerprint: string
+  /** 授权绑定的设备指纹；为空表示未绑定 */
+  machine?: string
+  /** 服务端已吊销 */
+  revoked: boolean
+  /** 授权服务端地址 */
+  server?: string
+  /** 最近一次在线校验时间 */
+  checkedAt: string | null
+  /** 最近一次在线校验失败（网络不可用） */
+  offline: boolean
+}
+
 // ---------------------------------------------------------------------------
 // API 封装
 // ---------------------------------------------------------------------------
@@ -249,4 +272,10 @@ export const api = {
   deployAuthSet: (target: string, token: string) => call('deploy.auth.set', { target, token }),
   deployAuthRemove: (target: string) => call('deploy.auth.remove', { target }),
   deployRun: (target: string) => call<{ url: string; duration: number; logs: string[] }>('deploy.run', { target }),
+
+  licenseStatus: () => call<LicenseStatus>('license.status'),
+  licenseActivate: (key: string) => call<LicenseStatus>('license.activate', { key }),
+  licenseDeactivate: () => call<LicenseStatus | null>('license.deactivate'),
+  /** 立即向授权服务端确认吊销状态 */
+  licenseRefresh: () => call<LicenseStatus>('license.refresh'),
 }

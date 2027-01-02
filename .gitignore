@@ -19,3 +19,9 @@ build.test
 # 本地工具与临时文件
 .trae/
 .screenshots/
+
+# 授权服务端本地配置与运行时数据
+/license-server/config.php
+/license-server/storage/*
+!/license-server/storage/.gitignore
+/license-server/keys/
